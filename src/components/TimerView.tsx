@@ -124,7 +124,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
     (next: TimerPhase) => {
       phaseRef.current = next;
       setPhase(next);
-      onRunningChange(next === 'running' || next === 'holding' || next === 'ready');
+      onRunningChange(
+        next === 'inspecting' || next === 'running' || next === 'holding' || next === 'ready'
+      );
     },
     [onRunningChange]
   );
@@ -416,6 +418,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const isRunning = phase === 'running';
   const isHolding = phase === 'holding';
   const isReady = phase === 'ready';
+  const isZenFullscreen = isRunning || isInspecting;
 
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績）';
@@ -430,7 +433,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   })();
 
   return (
-    <section className={`timer-view ${isRunning ? 'timer-view--focus' : ''}`}>
+    <section className={`timer-view ${isZenFullscreen ? 'timer-view--focus' : ''}`}>
       {/* Mode Switcher */}
       <div className="mode-bar">
         <div className="mode-switch" role="tablist" aria-label="計時模式">
@@ -598,16 +601,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
           role="button"
           tabIndex={0}
           aria-label="魔術方塊計時區"
-          className={`timer-pad ${
+          className={`timer-pad ${isZenFullscreen ? 'timer-pad--running' : ''} ${
             isReady
               ? 'timer-pad--ready'
               : isHolding
                 ? 'timer-pad--holding'
-                : isRunning
-                  ? 'timer-pad--running'
-                  : isInspecting && inspectionElapsedMs >= 12000
-                    ? 'timer-pad--warn'
-                    : ''
+                : isInspecting && inspectionElapsedMs >= 12000
+                  ? 'timer-pad--warn'
+                  : ''
           }`}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -622,20 +623,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
             if (phaseRef.current === 'holding') releaseHold();
           }}
         >
-          {justHitPb && !isRunning && !isHolding && !isReady && (
+          {justHitPb && !isZenFullscreen && !isHolding && !isReady && (
             <span className="pb-badge">NEW SB / PB 個人最佳！</span>
           )}
           <div className="timer-digits" id="timer-display">
             {mainDisplay}
           </div>
-          {!isRunning && (
+          {!isZenFullscreen && (
             <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>
               {statusHint}
             </p>
           )}
 
           {/* Floating 2D Scramble Net in bottom-right whitespace */}
-          {settings.showScramblePreview && !isRunning && (
+          {settings.showScramblePreview && !isZenFullscreen && (
             <div
               className="scramble-corner-float"
               onPointerDown={(e) => e.stopPropagation()}

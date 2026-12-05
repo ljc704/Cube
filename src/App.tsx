@@ -208,12 +208,7 @@ export function App() {
       <header className={`topbar ${timerActive && activeTab === 'timer' ? 'topbar--dimmed' : ''}`}>
         <div className="topbar__inner">
           <div className="brand">
-            <span className="brand__mark" aria-hidden="true">
-              <i style={{ background: '#FACC15' }} />
-              <i style={{ background: '#22C55E' }} />
-              <i style={{ background: '#EF4444' }} />
-              <i style={{ background: '#3B82F6' }} />
-            </span>
+            <img src="./icon.svg" alt="" className="brand__icon" width={28} height={28} />
             <h1 className="brand__title">CubeFlow</h1>
           </div>
 

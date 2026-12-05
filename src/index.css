@@ -2467,7 +2467,13 @@ textarea:focus-visible {
   padding: 3px 7px;
 }
 
-/* Pure distraction-free full-screen timer while running */
+.brand__icon {
+  display: block;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+/* Pure distraction-free full-screen timer while inspecting or running */
 .timer-pad--running {
   position: fixed;
   inset: 0;
@@ -2477,6 +2483,13 @@ textarea:focus-visible {
   border-radius: 0;
   background: var(--bg-canvas);
   box-shadow: none;
+  transform: none;
+}
+
+.timer-pad--running.timer-pad--holding,
+.timer-pad--running.timer-pad--ready {
+  background: var(--bg-canvas);
+  transform: none;
 }
 
 .timer-view--focus .mode-bar,
