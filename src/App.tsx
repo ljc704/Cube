@@ -74,25 +74,33 @@ export function App() {
     [setCompRounds, setProgress, setSettings, setSolves]
   );
 
-  const handleSyncNow = useCallback(async () => {
-    if (!ghConfig?.token) return;
-    setGhSyncing(true);
-    try {
-      const res = await uploadBackupToGithub(ghConfig.token, buildPayload(), ghConfig.gistId);
-      setGhConfig((prev) =>
-        prev
-          ? {
-              ...prev,
-              gistId: res.id,
-              gistUrl: res.html_url,
-              lastSyncedAt: Date.now(),
-            }
-          : prev
-      );
-    } finally {
-      setGhSyncing(false);
-    }
-  }, [buildPayload, ghConfig?.gistId, ghConfig?.token, setGhConfig]);
+  const handleSyncNow = useCallback(
+    async (source: 'manual' | 'auto' = 'manual') => {
+      if (!ghConfig?.token) return;
+      setGhSyncing(true);
+      try {
+        const res = await uploadBackupToGithub(
+          ghConfig.token,
+          buildPayload(),
+          ghConfig.gistId,
+          source
+        );
+        setGhConfig((prev) =>
+          prev
+            ? {
+                ...prev,
+                gistId: res.id,
+                gistUrl: res.html_url,
+                lastSyncedAt: Date.now(),
+              }
+            : prev
+        );
+      } finally {
+        setGhSyncing(false);
+      }
+    },
+    [buildPayload, ghConfig?.gistId, ghConfig?.token, setGhConfig]
+  );
 
   // Debounced auto-backup to GitHub Gist when data changes (3s quiet window)
   useEffect(() => {
@@ -107,7 +115,7 @@ export function App() {
     if (!ghConfig?.token || !ghConfig.autoSync) return;
 
     const timer = window.setTimeout(() => {
-      handleSyncNow().catch(() => {
+      handleSyncNow('auto').catch(() => {
         // Silent failure for background auto-sync; user can still trigger manual sync
       });
     }, 3000);

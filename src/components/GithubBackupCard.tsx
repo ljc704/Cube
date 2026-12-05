@@ -1,21 +1,28 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Cloud,
   CloudDownload,
   CloudUpload,
   ExternalLink,
+  History,
   KeyRound,
   LogOut,
   RefreshCw,
 } from 'lucide-react';
-import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
+import type {
+  CloudBackupPayload,
+  CloudBackupRevision,
+  GithubSyncConfig,
+} from '../utils/githubSync';
 import {
   downloadBackupFromGithub,
   findExistingBackupGist,
+  listCloudBackupRevisions,
   uploadBackupToGithub,
   verifyGithubToken,
 } from '../utils/githubSync';
+import { formatTime } from '../utils/stats';
 import { ConfirmModal } from './ConfirmModal';
 
 interface GithubBackupCardProps {
@@ -24,7 +31,7 @@ interface GithubBackupCardProps {
   onUpdateConfig: (next: GithubSyncConfig | null) => void;
   onBuildPayload: () => CloudBackupPayload;
   onApplyPayload: (payload: CloudBackupPayload) => void;
-  onSyncNow: () => Promise<void>;
+  onSyncNow: (source?: 'manual' | 'auto') => Promise<void>;
 }
 
 const CREATE_TOKEN_URL =
@@ -41,7 +48,12 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
   const [tokenInput, setTokenInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [revisions, setRevisions] = useState<CloudBackupRevision[]>([]);
+  const [loadingRevisions, setLoadingRevisions] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<{
+    version?: string;
+    label: string;
+  } | null>(null);
   const [disconnectConfirmOpen, setDisconnectConfirmOpen] = useState(false);
 
   const showNotice = (type: 'ok' | 'err', text: string) => {
@@ -50,6 +62,26 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
       window.setTimeout(() => setStatusMsg(null), 4000);
     }
   };
+
+  const fetchRevisions = useCallback(async (token: string, gistId: string) => {
+    setLoadingRevisions(true);
+    try {
+      const list = await listCloudBackupRevisions(token, gistId);
+      setRevisions(list);
+    } catch {
+      // Non-blocking
+    } finally {
+      setLoadingRevisions(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (config?.token && config.gistId) {
+      fetchRevisions(config.token, config.gistId);
+    } else {
+      setRevisions([]);
+    }
+  }, [config?.token, config?.gistId, config?.lastSyncedAt, fetchRevisions]);
 
   const handleConnect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,13 +104,9 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
           lastSyncedAt: Date.now(),
         });
         setTokenInput('');
-        showNotice(
-          'ok',
-          `已連線 @${user.login}，並偵測到既有雲端備份！可按「從雲端還原」或「立即備份」。`
-        );
+        showNotice('ok', `已連線 @${user.login}，並載入既有的雲端備份紀錄！`);
       } else {
-        // First time: upload current data to create the private backup gist
-        const created = await uploadBackupToGithub(cleaned, onBuildPayload());
+        const created = await uploadBackupToGithub(cleaned, onBuildPayload(), undefined, 'manual');
         onUpdateConfig({
           token: cleaned,
           gistId: created.id,
@@ -102,8 +130,8 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
     setBusy(true);
     setStatusMsg(null);
     try {
-      await onSyncNow();
-      showNotice('ok', '已成功備份到 GitHub 雲端！');
+      await onSyncNow('manual');
+      showNotice('ok', '已新增一筆雲端備份紀錄到 GitHub！');
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '雲端備份失敗。');
     } finally {
@@ -111,9 +139,10 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
     }
   };
 
-  const handleRestoreFromCloud = async () => {
-    if (!config) return;
-    setRestoreConfirmOpen(false);
+  const handleRestoreConfirmed = async () => {
+    if (!config || !restoreTarget) return;
+    const targetVer = restoreTarget.version;
+    setRestoreTarget(null);
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -125,7 +154,7 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
         gistId = found.id;
         gistUrl = found.html_url;
       }
-      const payload = await downloadBackupFromGithub(config.token, gistId);
+      const payload = await downloadBackupFromGithub(config.token, gistId, targetVer);
       onApplyPayload(payload);
       onUpdateConfig({
         ...config,
@@ -135,7 +164,7 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
       });
       showNotice(
         'ok',
-        `已從 GitHub 還原完成（共 ${payload.solves?.length ?? 0} 筆成績、CFOP 進度已同步）！`
+        `已還原完成（共 ${payload.solves?.length ?? 0} 筆成績、CFOP 進度已同步）！`
       );
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '還原失敗。');
@@ -154,9 +183,9 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
             <Cloud size={18} />
           </span>
           <div>
-            <h2 className="panel-card__title">GitHub 雲端備份（私密 Gist）</h2>
+            <h2 className="panel-card__title">GitHub 雲端備份紀錄（私密 Gist）</h2>
             <p className="gh-backup-sub">
-              直接同步至你個人帳號的私密 GitHub Gist，跨手機與電腦皆可一鍵備份還原。
+              每次備份都會保留歷史版本紀錄，隨時可檢視備份明細並還原任一歷史時間點。
             </p>
           </div>
         </div>
@@ -172,7 +201,7 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
         <div className="gh-setup">
           <div className="gh-steps">
             <p className="gh-steps__text">
-              只需 2 步：點擊右側按鈕建立僅含 <code>gist</code> 權限的 Token，貼上即可啟用自動雲端備份（Token 僅儲存在你的本機瀏覽器中）。
+              只需 2 步：點擊右側按鈕建立僅含 <code>gist</code> 權限的 Token，貼上即可啟用雲端備份與歷史版本紀錄（Token 僅儲存在你的本機瀏覽器中）。
             </p>
             <a
               href={CREATE_TOKEN_URL}
@@ -239,7 +268,7 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
                         rel="noopener noreferrer"
                         className="gh-gist-link"
                       >
-                        查看私密 Gist
+                        在 GitHub 檢視 Gist
                       </a>
                     </>
                   )}
@@ -266,17 +295,17 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
               onClick={handleManualUpload}
             >
               {isLoading ? <RefreshCw size={14} className="spin" /> : <CloudUpload size={15} />}
-              <span>{isLoading ? '同步中...' : '立即備份到 GitHub'}</span>
+              <span>{isLoading ? '同步中...' : '立即新增雲端備份'}</span>
             </button>
             <button
               id="btn-gh-restore"
               type="button"
               className="btn-secondary"
               disabled={isLoading}
-              onClick={() => setRestoreConfirmOpen(true)}
+              onClick={() => setRestoreTarget({ label: '最新雲端版本' })}
             >
               <CloudDownload size={15} />
-              <span>從 GitHub 下載還原</span>
+              <span>還原最新備份</span>
             </button>
             <button
               id="btn-gh-disconnect"
@@ -289,6 +318,84 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
               <span>中斷連線</span>
             </button>
           </div>
+
+          {/* Versioned Cloud Backup History List */}
+          <div className="gh-history">
+            <div className="gh-history__head">
+              <span className="gh-history__title">
+                <History size={14} />
+                <span>雲端備份歷史紀錄（最近 {revisions.length} 筆）</span>
+              </span>
+              {config.gistId && (
+                <button
+                  type="button"
+                  className="text-btn"
+                  disabled={loadingRevisions}
+                  onClick={() => fetchRevisions(config.token, config.gistId!)}
+                >
+                  <RefreshCw size={13} className={loadingRevisions ? 'spin' : ''} />
+                  <span>重新整理</span>
+                </button>
+              )}
+            </div>
+
+            {loadingRevisions && revisions.length === 0 ? (
+              <p className="gh-history__empty">正在載入 GitHub 雲端備份紀錄...</p>
+            ) : revisions.length === 0 ? (
+              <p className="gh-history__empty">尚無歷史備份紀錄。</p>
+            ) : (
+              <div className="gh-history__list">
+                {revisions.map((rev, idx) => {
+                  const dtStr = new Date(rev.committedAt).toLocaleString('zh-TW', {
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  });
+                  return (
+                    <div key={rev.version} className="gh-history__row">
+                      <div className="gh-history__info">
+                        <div className="gh-history__top">
+                          <span className="gh-history__time">{dtStr}</span>
+                          {idx === 0 && <span className="gh-latest-tag">最新</span>}
+                          {rev.log && (
+                            <span className="gh-source-tag">
+                              {rev.log.source === 'manual' ? '手動備份' : '自動備份'}
+                            </span>
+                          )}
+                          <span className="gh-sha">{rev.version.slice(0, 7)}</span>
+                        </div>
+                        {rev.log ? (
+                          <div className="gh-history__meta">
+                            CFOP {rev.log.cfopLearned}/119 · {rev.log.solveCount} 筆成績
+                            {rev.log.bestSingleMs !== null
+                              ? ` · SB ${formatTime(rev.log.bestSingleMs)}`
+                              : ''}
+                          </div>
+                        ) : (
+                          <div className="gh-history__meta">GitHub Gist 歷史快照</div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn-ghost-sm"
+                        disabled={isLoading}
+                        onClick={() =>
+                          setRestoreTarget({
+                            version: rev.version,
+                            label: `${dtStr}（${rev.version.slice(0, 7)}）`,
+                          })
+                        }
+                      >
+                        還原此版本
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -299,18 +406,22 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
       )}
 
       <ConfirmModal
-        open={restoreConfirmOpen}
-        title="從 GitHub 雲端還原備份？"
-        description="將下載你 GitHub 私密 Gist 中的最新備份，並覆蓋目前瀏覽器的 CFOP 進度與所有計時成績。"
+        open={Boolean(restoreTarget)}
+        title="確定還原此雲端備份版本？"
+        description={
+          restoreTarget
+            ? `將從 GitHub 下載「${restoreTarget.label}」並覆蓋目前瀏覽器的 CFOP 進度與所有計時成績。`
+            : ''
+        }
         confirmLabel="確定還原"
-        onCancel={() => setRestoreConfirmOpen(false)}
-        onConfirm={handleRestoreFromCloud}
+        onCancel={() => setRestoreTarget(null)}
+        onConfirm={handleRestoreConfirmed}
       />
 
       <ConfirmModal
         open={disconnectConfirmOpen}
         title="中斷 GitHub 雲端連線？"
-        description="這只會清除本機儲存的 Token，不會刪除你的本機資料或 GitHub 上的備份檔案。"
+        description="這只會清除本機儲存的 Token，不會刪除你的本機資料或 GitHub 上的所有備份紀錄。"
         confirmLabel="確定中斷"
         onCancel={() => setDisconnectConfirmOpen(false)}
         onConfirm={() => {

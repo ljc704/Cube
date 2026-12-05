@@ -21,7 +21,7 @@ interface StatsViewProps {
   onUpdateGhConfig: (next: GithubSyncConfig | null) => void;
   onBuildPayload: () => CloudBackupPayload;
   onApplyPayload: (payload: CloudBackupPayload) => void;
-  onSyncNow: () => Promise<void>;
+  onSyncNow: (source?: 'manual' | 'auto') => Promise<void>;
   onTogglePenalty: (id: string, penalty: Penalty) => void;
   onDeleteSolve: (id: string) => void;
   onClearSolves: () => void;

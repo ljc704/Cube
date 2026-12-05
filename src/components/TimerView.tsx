@@ -12,11 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AppSettings, CompRound, Penalty, SolveRecord } from '../types/cube';
-import {
-  drawNextPoolScramble,
-  getCurrentPoolScramble,
-  type DrawnScramble,
-} from '../utils/scramblePool';
+import { drawNextWcaScramble } from '../utils/scramblePool';
 import {
   calculateAoN,
   computeSessionStats,
@@ -103,7 +99,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [showCompResultModal, setShowCompResultModal] = useState(false);
   const [copiedCompResult, setCopiedCompResult] = useState(false);
 
-  const [drawn, setDrawn] = useState<DrawnScramble>(() => getCurrentPoolScramble());
+  const [scramble, setScramble] = useState<string>(() => drawNextWcaScramble());
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [inspectionElapsedMs, setInspectionElapsedMs] = useState<number>(0);
@@ -118,11 +114,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const inspectionPenaltyRef = useRef<Penalty>('none');
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
-  const scrambleRef = useRef<string>(drawn.scramble);
+  const scrambleRef = useRef<string>(scramble);
 
   useEffect(() => {
-    scrambleRef.current = drawn.scramble;
-  }, [drawn.scramble]);
+    scrambleRef.current = scramble;
+  }, [scramble]);
 
   const setPhaseSync = useCallback(
     (next: TimerPhase) => {
@@ -245,7 +241,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     inspectionStartRef.current = 0;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
-    setDrawn(drawNextPoolScramble());
+    setScramble(drawNextWcaScramble());
   }, [clearTimers, mode, onAddSolve, setPhaseSync, stats.bestSingle]);
 
   const beginHold = useCallback(() => {
@@ -365,17 +361,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setShowCompResultModal(false);
     setElapsedMs(0);
     setJustHitPb(false);
-    setDrawn(drawNextPoolScramble());
+    setScramble(drawNextWcaScramble());
   };
 
   const handleNextScramble = () => {
     if (phase === 'running') return;
-    setDrawn(drawNextPoolScramble());
+    setScramble(drawNextWcaScramble());
   };
 
   const handleCopyScramble = async () => {
     try {
-      await navigator.clipboard.writeText(drawn.scramble);
+      await navigator.clipboard.writeText(scramble);
       setCopiedScramble(true);
       window.setTimeout(() => setCopiedScramble(false), 1600);
     } catch {
@@ -541,12 +537,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
       )}
 
-      {/* Scramble bar (shows 10,000 non-repeating pool counter) */}
+      {/* Scramble bar */}
       <div className="scramble-card">
         <div className="scramble-card__header">
-          <span className="scramble-card__label">
-            3×3×3 WCA 打亂池 · #{drawn.number.toLocaleString()} / {drawn.total.toLocaleString()}
-          </span>
+          <span className="scramble-card__label">3×3×3 WCA 打亂公式</span>
           <div className="scramble-card__actions">
             {mode === 'practice' && (
               <button
@@ -584,7 +578,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className="icon-chip"
               onClick={handleNextScramble}
-              title="抽取下一組不重複打亂公式"
+              title="換一組新的打亂公式"
             >
               <RefreshCw size={14} />
               <span>換一組</span>
@@ -593,7 +587,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
 
         <p className="scramble-text" id="current-scramble">
-          {drawn.scramble}
+          {scramble}
         </p>
       </div>
 
@@ -643,7 +637,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
             >
-              <ScramblePreview scramble={drawn.scramble} />
+              <ScramblePreview scramble={scramble} />
             </div>
           )}
         </div>

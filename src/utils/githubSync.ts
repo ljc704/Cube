@@ -1,6 +1,8 @@
 import type { AppSettings, CompRound, ProgressMap, SolveRecord } from '../types/cube';
+import { computeSessionStats } from './stats';
 
 export const BACKUP_FILENAME = 'cubeflow-backup.json';
+export const HISTORY_FILENAME = 'cubeflow-history.json';
 const GIST_DESCRIPTION = 'CubeFlow Cloud Backup — CFOP 學習進度與計時紀錄';
 
 export interface CloudBackupPayload {
@@ -11,6 +13,21 @@ export interface CloudBackupPayload {
   compRounds: CompRound[];
   progress: ProgressMap;
   settings: AppSettings;
+}
+
+export interface BackupLogEntry {
+  createdAt: number;
+  source: 'manual' | 'auto';
+  cfopLearned: number;
+  solveCount: number;
+  compRoundCount: number;
+  bestSingleMs: number | null;
+}
+
+export interface CloudBackupRevision {
+  version: string; // Gist commit SHA
+  committedAt: string;
+  log?: BackupLogEntry;
 }
 
 export interface GithubSyncConfig {
@@ -33,6 +50,24 @@ function authHeaders(token: string): HeadersInit {
     Accept: 'application/vnd.github+json',
     Authorization: `Bearer ${token.trim()}`,
     'Content-Type': 'application/json',
+  };
+}
+
+export function buildLogEntry(
+  payload: CloudBackupPayload,
+  source: 'manual' | 'auto'
+): BackupLogEntry {
+  const cfopLearned = Object.values(payload.progress || {}).filter(
+    (p) => p?.status === 'learned'
+  ).length;
+  const stats = computeSessionStats(payload.solves || []);
+  return {
+    createdAt: Date.now(),
+    source,
+    cfopLearned,
+    solveCount: payload.solves?.length ?? 0,
+    compRoundCount: payload.compRounds?.length ?? 0,
+    bestSingleMs: stats.bestSingle,
   };
 }
 
@@ -67,17 +102,45 @@ export async function findExistingBackupGist(
   return found ? { id: found.id, html_url: found.html_url, updated_at: found.updated_at } : null;
 }
 
+async function fetchExistingHistoryLog(
+  token: string,
+  gistId: string
+): Promise<BackupLogEntry[]> {
+  try {
+    const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+      headers: authHeaders(token),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      files?: Record<string, { content?: string }>;
+    };
+    const raw = data.files?.[HISTORY_FILENAME]?.content;
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BackupLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function uploadBackupToGithub(
   token: string,
   payload: CloudBackupPayload,
-  existingGistId?: string
+  existingGistId?: string,
+  source: 'manual' | 'auto' = 'manual'
 ): Promise<{ id: string; html_url: string }> {
+  const prevLogs = existingGistId ? await fetchExistingHistoryLog(token, existingGistId) : [];
+  const nextLogs = [buildLogEntry(payload, source), ...prevLogs].slice(0, 30);
+
   const body = JSON.stringify({
     description: GIST_DESCRIPTION,
     public: false,
     files: {
       [BACKUP_FILENAME]: {
         content: JSON.stringify(payload, null, 2),
+      },
+      [HISTORY_FILENAME]: {
+        content: JSON.stringify(nextLogs, null, 2),
       },
     },
   });
@@ -97,7 +160,6 @@ export async function uploadBackupToGithub(
       if (patchRes.status === 403) throw new Error('Token 缺少 gist 寫入權限。');
       throw new Error(`雲端上傳失敗（HTTP ${patchRes.status}）`);
     }
-    // If 404 (gist was manually deleted on GitHub), fall through to create a fresh one
   }
 
   const postRes = await fetch('https://api.github.com/gists', {
@@ -114,22 +176,54 @@ export async function uploadBackupToGithub(
   return { id: created.id, html_url: created.html_url };
 }
 
-export async function downloadBackupFromGithub(
+export async function listCloudBackupRevisions(
   token: string,
   gistId: string
+): Promise<CloudBackupRevision[]> {
+  const [commitsRes, logs] = await Promise.all([
+    fetch(`https://api.github.com/gists/${gistId}/commits?per_page=20`, {
+      headers: authHeaders(token),
+    }),
+    fetchExistingHistoryLog(token, gistId),
+  ]);
+
+  if (!commitsRes.ok) {
+    if (commitsRes.status === 404) return [];
+    throw new Error(`無法載入備份紀錄（HTTP ${commitsRes.status}）`);
+  }
+
+  const commits = (await commitsRes.json()) as Array<{
+    version: string;
+    committed_at: string;
+  }>;
+
+  return commits.map((c, idx) => ({
+    version: c.version,
+    committedAt: c.committed_at,
+    log: logs[idx],
+  }));
+}
+
+export async function downloadBackupFromGithub(
+  token: string,
+  gistId: string,
+  versionSha?: string
 ): Promise<CloudBackupPayload> {
-  const res = await fetch(`https://api.github.com/gists/${gistId}`, {
+  const url = versionSha
+    ? `https://api.github.com/gists/${gistId}/${versionSha}`
+    : `https://api.github.com/gists/${gistId}`;
+  const res = await fetch(url, {
     headers: authHeaders(token),
   });
   if (!res.ok) {
-    if (res.status === 404) throw new Error('找不到雲端備份檔案（可能已在 GitHub 上被刪除）。');
+    if (res.status === 404) throw new Error('找不到該筆雲端備份版本。');
     throw new Error(`下載雲端備份失敗（HTTP ${res.status}）`);
   }
   const data = (await res.json()) as {
     files?: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
   };
   const file = data.files?.[BACKUP_FILENAME];
-  if (!file) throw new Error('此 Gist 中找不到 cubeflow-backup.json。');
+  if (!file) throw new Error('此備份版本中找不到 cubeflow-backup.json。');
 
   let rawText = file.content ?? '';
   if (file.truncated && file.raw_url) {

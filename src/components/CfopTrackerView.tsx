@@ -453,7 +453,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
               </button>
             </div>
 
-            <CubeAnimator algorithm={modalActiveAlgString} size={146} />
+            <CubeAnimator algorithm={modalActiveAlgString} size={204} />
 
             <div className="modal-section">
               <div className="modal-label-row">
