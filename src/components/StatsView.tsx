@@ -8,6 +8,7 @@ import {
   formatTime,
   getEffectiveTime,
 } from '../utils/stats';
+import { ConfirmModal } from './ConfirmModal';
 
 interface StatsViewProps {
   solves: SolveRecord[];
@@ -174,11 +175,11 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
         />
 
         {ao5Path && (
-          <path d={ao5Path} fill="none" stroke="#16A34A" strokeWidth={2.2} strokeLinejoin="round" />
+          <path d={ao5Path} fill="none" stroke="#15803D" strokeWidth={2.2} strokeLinejoin="round" />
         )}
 
         {ao12Path && (
-          <path d={ao12Path} fill="none" stroke="#D97706" strokeWidth={2.2} strokeLinejoin="round" />
+          <path d={ao12Path} fill="none" stroke="#B45309" strokeWidth={2.2} strokeLinejoin="round" />
         )}
 
         {points.map((p, i) => {
@@ -224,8 +225,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
 }) => {
   const stats = useMemo(() => computeSessionStats(solves), [solves]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [confirmClear, setConfirmClear] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -333,39 +334,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
         <div className="panel-card__header">
           <h2 className="panel-card__title">歷史復原紀錄</h2>
           {solves.length > 0 && (
-            <div className="panel-card__actions">
-              {confirmClear ? (
-                <div className="confirm-inline">
-                  <span>確定清空全部成績？</span>
-                  <button
-                    type="button"
-                    className="btn-danger-sm"
-                    onClick={() => {
-                      onClearSolves();
-                      setConfirmClear(false);
-                    }}
-                  >
-                    確定清空
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost-sm"
-                    onClick={() => setConfirmClear(false)}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <button
-                  id="btn-clear-solves"
-                  type="button"
-                  className="btn-ghost-sm"
-                  onClick={() => setConfirmClear(true)}
-                >
-                  清空紀錄
-                </button>
-              )}
-            </div>
+            <button
+              id="btn-clear-solves"
+              type="button"
+              className="btn-ghost-sm"
+              onClick={() => setClearModalOpen(true)}
+            >
+              清空全部紀錄
+            </button>
           )}
         </div>
 
@@ -382,7 +358,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
               const solveNumber = solves.length - idx;
               const eff = getEffectiveTime(solve);
               const isPb = eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
-              const isConfirming = confirmDeleteId === solve.id;
 
               return (
                 <div key={solve.id} className="solve-row">
@@ -437,36 +412,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     >
                       DNF
                     </button>
-                    {isConfirming ? (
-                      <div className="confirm-inline">
-                        <button
-                          type="button"
-                          className="btn-danger-sm"
-                          onClick={() => {
-                            onDeleteSolve(solve.id);
-                            setConfirmDeleteId(null);
-                          }}
-                        >
-                          確定刪除
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-ghost-sm"
-                          onClick={() => setConfirmDeleteId(null)}
-                        >
-                          取消
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="penalty-btn penalty-btn--sm penalty-btn--ghost"
-                        onClick={() => setConfirmDeleteId(solve.id)}
-                        title="刪除紀錄"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="penalty-btn penalty-btn--sm penalty-btn--ghost"
+                      onClick={() => setDeleteTarget(solve)}
+                      title="刪除紀錄"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
               );
@@ -507,6 +460,36 @@ export const StatsView: React.FC<StatsViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Delete single solve modal */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="確定要刪除這筆成績？"
+        description={
+          deleteTarget
+            ? `刪除後將無法復原此筆復原成績（${formatSolveDisplay(deleteTarget)}）。`
+            : ''
+        }
+        detail={deleteTarget?.scramble}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) onDeleteSolve(deleteTarget.id);
+          setDeleteTarget(null);
+        }}
+      />
+
+      {/* Clear all solves modal */}
+      <ConfirmModal
+        open={clearModalOpen}
+        title="確定要清空全部成績？"
+        description={`即將永久刪除全部 ${solves.length} 筆復原紀錄與 ${compRounds.length} 輪比賽紀錄（不會影響你的 CFOP 公式進度）。`}
+        confirmLabel="確定清空"
+        onCancel={() => setClearModalOpen(false)}
+        onConfirm={() => {
+          onClearSolves();
+          setClearModalOpen(false);
+        }}
+      />
     </section>
   );
 };

@@ -9,9 +9,14 @@ import {
   Timer as TimerIcon,
   Trash2,
   Trophy,
+  X,
 } from 'lucide-react';
 import type { AppSettings, CompRound, Penalty, SolveRecord } from '../types/cube';
-import { generateScramble } from '../utils/cubeEngine';
+import {
+  drawNextPoolScramble,
+  getCurrentPoolScramble,
+  type DrawnScramble,
+} from '../utils/scramblePool';
 import {
   calculateAoN,
   computeSessionStats,
@@ -19,6 +24,7 @@ import {
   formatTime,
   getEffectiveTime,
 } from '../utils/stats';
+import { ConfirmModal } from './ConfirmModal';
 import { ScramblePreview } from './CubeDiagram';
 
 type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
@@ -42,11 +48,8 @@ function computeRoundMetrics(roundSolves: SolveRecord[]) {
     .map((s) => getEffectiveTime(s))
     .filter((t): t is number => t !== null);
   const sb = valid.length > 0 ? Math.min(...valid) : null;
-
-  // Ao5 when 5 solves done
   const ao5 = roundSolves.length === 5 ? calculateAoN([...roundSolves].reverse(), 5) ?? null : undefined;
 
-  // Find trimmed best & worst indices when 5 solves done
   let bestIdx = -1;
   let worstIdx = -1;
   if (roundSolves.length === 5) {
@@ -68,25 +71,17 @@ function computeRoundMetrics(roundSolves: SolveRecord[]) {
     });
   }
 
-  // BPA & WPA after 4 solves
   let bpa: number | null | undefined;
   let wpa: number | null | undefined;
   if (roundSolves.length === 4) {
-    const vals = roundSolves.map((s) => {
-      const t = getEffectiveTime(s);
-      return t === null ? Infinity : t;
-    });
-    vals.sort((a, b) => a - b);
-    // Best possible 5th solve = 0 (dropped as best, so middle 3 are vals[0], vals[1], vals[2])
-    bpa =
-      vals.slice(0, 3).every(Number.isFinite)
-        ? (vals[0] + vals[1] + vals[2]) / 3
-        : null;
-    // Worst possible 5th solve = DNF (dropped as worst, so middle 3 are vals[1], vals[2], vals[3])
-    wpa =
-      vals.slice(1, 4).every(Number.isFinite)
-        ? (vals[1] + vals[2] + vals[3]) / 3
-        : null;
+    const vals = roundSolves
+      .map((s) => {
+        const t = getEffectiveTime(s);
+        return t === null ? Infinity : t;
+      })
+      .sort((a, b) => a - b);
+    bpa = vals.slice(0, 3).every(Number.isFinite) ? (vals[0] + vals[1] + vals[2]) / 3 : null;
+    wpa = vals.slice(1, 4).every(Number.isFinite) ? (vals[1] + vals[2] + vals[3]) / 3 : null;
   }
 
   return { sb, ao5, bestIdx, worstIdx, bpa, wpa };
@@ -105,14 +100,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [mode, setMode] = useState<TimerMode>('practice');
   const [compSolveIds, setCompSolveIds] = useState<string[]>([]);
   const [compRoundSaved, setCompRoundSaved] = useState(false);
+  const [showCompResultModal, setShowCompResultModal] = useState(false);
+  const [copiedCompResult, setCopiedCompResult] = useState(false);
 
-  const [scramble, setScramble] = useState<string>(() => generateScramble(20));
+  const [drawn, setDrawn] = useState<DrawnScramble>(() => getCurrentPoolScramble());
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [inspectionElapsedMs, setInspectionElapsedMs] = useState<number>(0);
   const [copiedScramble, setCopiedScramble] = useState(false);
   const [justHitPb, setJustHitPb] = useState(false);
-  const [confirmDeleteLatest, setConfirmDeleteLatest] = useState(false);
+  const [cancelledNotice, setCancelledNotice] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const startTimeRef = useRef<number>(0);
@@ -120,11 +118,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const inspectionPenaltyRef = useRef<Penalty>('none');
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
-  const scrambleRef = useRef<string>(scramble);
+  const scrambleRef = useRef<string>(drawn.scramble);
 
   useEffect(() => {
-    scrambleRef.current = scramble;
-  }, [scramble]);
+    scrambleRef.current = drawn.scramble;
+  }, [drawn.scramble]);
 
   const setPhaseSync = useCallback(
     (next: TimerPhase) => {
@@ -138,7 +136,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const stats = useMemo(() => computeSessionStats(solves), [solves]);
   const latestSolve = solves[0] ?? null;
 
-  // Map competition round IDs to live SolveRecord objects (reflecting +2/DNF/delete changes!)
   const compSolves = useMemo(() => {
     const byId = new Map(solves.map((s) => [s.id, s]));
     return compSolveIds
@@ -149,10 +146,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const compMetrics = useMemo(() => computeRoundMetrics(compSolves), [compSolves]);
   const compComplete = mode === 'competition' && compSolves.length >= 5;
 
-  // Save completed 5-solve competition round once
+  // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
     if (mode === 'competition' && compSolves.length === 5 && !compRoundSaved) {
       setCompRoundSaved(true);
+      setShowCompResultModal(true);
       onAddCompRound({
         id: `round-${Date.now()}`,
         solves: compSolves,
@@ -209,12 +207,23 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [effectiveInspection, phase]);
 
+  const cancelTiming = useCallback(() => {
+    clearTimers();
+    inspectionStartRef.current = 0;
+    inspectionPenaltyRef.current = 'none';
+    setInspectionElapsedMs(0);
+    setElapsedMs(0);
+    setJustHitPb(false);
+    setPhaseSync('idle');
+    setCancelledNotice(true);
+    window.setTimeout(() => setCancelledNotice(false), 2200);
+  }, [clearTimers, setPhaseSync]);
+
   const stopSolve = useCallback(() => {
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
     clearTimers();
     setElapsedMs(finalMs);
     setPhaseSync('stopped');
-    setConfirmDeleteLatest(false);
 
     const penalty = inspectionPenaltyRef.current;
     const prevBest = stats.bestSingle;
@@ -236,11 +245,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
     inspectionStartRef.current = 0;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
-    setScramble(generateScramble(20));
+    setDrawn(drawNextPoolScramble());
   }, [clearTimers, mode, onAddSolve, setPhaseSync, stats.bestSingle]);
 
   const beginHold = useCallback(() => {
-    if (compComplete) return;
+    if (compComplete || deleteModalOpen || showCompResultModal) return;
+    setCancelledNotice(false);
     const cur = phaseRef.current;
     if (cur === 'running') {
       stopSolve();
@@ -264,7 +274,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         setPhaseSync('ready');
       }
     }, HOLD_DELAY_MS);
-  }, [compComplete, effectiveInspection, setPhaseSync, stopSolve]);
+  }, [compComplete, deleteModalOpen, effectiveInspection, setPhaseSync, showCompResultModal, stopSolve]);
 
   const releaseHold = useCallback(() => {
     const cur = phaseRef.current;
@@ -291,6 +301,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [setPhaseSync]);
 
+  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; any other key stops
   useEffect(() => {
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
@@ -299,21 +310,26 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (deleteModalOpen) return;
+      if (showCompResultModal) {
+        if (e.code === 'Escape') setShowCompResultModal(false);
+        return;
+      }
       if (isTypingTarget(e.target)) return;
+
+      // ESC cancels running, inspecting, holding, or ready without recording a solve!
+      if (e.code === 'Escape') {
+        const cur = phaseRef.current;
+        if (cur === 'running' || cur === 'inspecting' || cur === 'holding' || cur === 'ready') {
+          e.preventDefault();
+          cancelTiming();
+        }
+        return;
+      }
 
       if (phaseRef.current === 'running') {
         e.preventDefault();
         stopSolve();
-        return;
-      }
-
-      if (e.code === 'Escape' && phaseRef.current === 'inspecting') {
-        e.preventDefault();
-        clearTimers();
-        inspectionStartRef.current = 0;
-        inspectionPenaltyRef.current = 'none';
-        setInspectionElapsedMs(0);
-        setPhaseSync('idle');
         return;
       }
 
@@ -325,6 +341,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (deleteModalOpen || showCompResultModal) return;
       if (isTypingTarget(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
@@ -340,28 +357,46 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [beginHold, clearTimers, releaseHold, setPhaseSync, stopSolve]);
+  }, [beginHold, cancelTiming, deleteModalOpen, releaseHold, setPhaseSync, showCompResultModal, stopSolve]);
 
   const handleStartNewRound = () => {
     setCompSolveIds([]);
     setCompRoundSaved(false);
+    setShowCompResultModal(false);
     setElapsedMs(0);
     setJustHitPb(false);
-    setScramble(generateScramble(20));
+    setDrawn(drawNextPoolScramble());
   };
 
-  const handleRegenerateScramble = () => {
+  const handleNextScramble = () => {
     if (phase === 'running') return;
-    setScramble(generateScramble(20));
+    setDrawn(drawNextPoolScramble());
   };
 
   const handleCopyScramble = async () => {
     try {
-      await navigator.clipboard.writeText(scramble);
+      await navigator.clipboard.writeText(drawn.scramble);
       setCopiedScramble(true);
       window.setTimeout(() => setCopiedScramble(false), 1600);
     } catch {
-      // Ignore clipboard failure
+      // Ignore
+    }
+  };
+
+  const handleCopyCompResult = async () => {
+    const timesList = compSolves
+      .map((sv, idx) => {
+        const t = formatSolveDisplay(sv);
+        return idx === compMetrics.bestIdx || idx === compMetrics.worstIdx ? `(${t})` : t;
+      })
+      .join(', ');
+    const text = `CubeFlow WCA 5轉成績\nAo5: ${formatTime(compMetrics.ao5)} | SB: ${formatTime(compMetrics.sb)}\n明細: ${timesList}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCompResult(true);
+      window.setTimeout(() => setCopiedCompResult(false), 1800);
+    } catch {
+      // Ignore
     }
   };
 
@@ -387,14 +422,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const isReady = phase === 'ready';
 
   const statusHint = (() => {
-    if (compComplete) return '本輪 5 轉比賽已完成！點擊上方「下一輪比賽」開始新回合';
-    if (isReady) return '放開開始計時！';
-    if (isHolding) return '繼續按住...';
-    if (isRunning) return '點擊任意處或按任意鍵停止';
-    if (isInspecting) return '觀察中 — 長按空白鍵或螢幕開始復原（ESC 取消）';
+    if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績）';
+    if (compComplete) return '本輪 5 轉比賽已完成！可查看結算或開始下一輪比賽';
+    if (isReady) return '放開開始計時！（按 ESC 取消）';
+    if (isHolding) return '繼續按住...（按 ESC 取消）';
+    if (isRunning) return '點擊任意處或按任意鍵停止 · 按 ESC 取消計時';
+    if (isInspecting) return '觀察中 — 長按空白鍵或螢幕開始復原（按 ESC 取消）';
     return effectiveInspection
-      ? '按空白鍵或點擊開始 15 秒 WCA 觀察'
-      : '長按空白鍵或下方區域蓄力，變綠後放開計時';
+      ? '按空白鍵或點擊開始 15 秒 WCA 觀察（隨時按 ESC 取消）'
+      : '長按空白鍵或下方區域蓄力，變綠後放開計時（按 ESC 取消）';
   })();
 
   return (
@@ -427,9 +463,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
 
         {mode === 'competition' && (
-          <span className="comp-progress-tag">
-            {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · WCA 15s 觀察`}
-          </span>
+          <div className="comp-bar-right">
+            <span className="comp-progress-tag">
+              {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · 15s 觀察`}
+            </span>
+            {compComplete && (
+              <button
+                type="button"
+                className="icon-chip icon-chip--active"
+                onClick={() => setShowCompResultModal(true)}
+              >
+                <Trophy size={13} />
+                <span>查看結算</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -493,10 +541,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
       )}
 
-      {/* Scramble bar */}
+      {/* Scramble bar (shows 10,000 non-repeating pool counter) */}
       <div className="scramble-card">
         <div className="scramble-card__header">
-          <span className="scramble-card__label">3×3×3 WCA 打亂公式</span>
+          <span className="scramble-card__label">
+            3×3×3 WCA 打亂池 · #{drawn.number.toLocaleString()} / {drawn.total.toLocaleString()}
+          </span>
           <div className="scramble-card__actions">
             {mode === 'practice' && (
               <button
@@ -515,7 +565,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className={`icon-chip ${settings.showScramblePreview ? 'icon-chip--active' : ''}`}
               onClick={() => onUpdateSettings({ showScramblePreview: !settings.showScramblePreview })}
-              title="顯示或隱藏打亂展開圖"
+              title="顯示或隱藏右下角打亂展開圖"
             >
               {settings.showScramblePreview ? <Eye size={14} /> : <EyeOff size={14} />}
               <span>展開圖</span>
@@ -533,8 +583,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
               id="btn-new-scramble"
               type="button"
               className="icon-chip"
-              onClick={handleRegenerateScramble}
-              title="產生新的打亂公式"
+              onClick={handleNextScramble}
+              title="抽取下一組不重複打亂公式"
             >
               <RefreshCw size={14} />
               <span>換一組</span>
@@ -543,56 +593,63 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
 
         <p className="scramble-text" id="current-scramble">
-          {scramble}
+          {drawn.scramble}
         </p>
+      </div>
 
-        {settings.showScramblePreview && (
-          <div className="scramble-preview-wrap">
-            <ScramblePreview scramble={scramble} />
+      {/* Main interactive timer pad with floating csTimer-style corner preview in whitespace */}
+      <div className="timer-stage">
+        <div
+          id="timer-pad"
+          role="button"
+          tabIndex={0}
+          aria-label="魔術方塊計時區"
+          className={`timer-pad ${
+            isReady
+              ? 'timer-pad--ready'
+              : isHolding
+                ? 'timer-pad--holding'
+                : isRunning
+                  ? 'timer-pad--running'
+                  : isInspecting && inspectionElapsedMs >= 12000
+                    ? 'timer-pad--warn'
+                    : ''
+          }`}
+          onPointerDown={(e) => {
+            if (e.button !== 0 && e.pointerType === 'mouse') return;
+            e.preventDefault();
+            beginHold();
+          }}
+          onPointerUp={(e) => {
+            e.preventDefault();
+            releaseHold();
+          }}
+          onPointerCancel={() => {
+            if (phaseRef.current === 'holding') releaseHold();
+          }}
+        >
+          {justHitPb && !isRunning && !isHolding && !isReady && (
+            <span className="pb-badge">NEW SB / PB 個人最佳！</span>
+          )}
+          <div className="timer-digits" id="timer-display">
+            {mainDisplay}
           </div>
-        )}
-      </div>
+          <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>{statusHint}</p>
 
-      {/* Main interactive timer pad */}
-      <div
-        id="timer-pad"
-        role="button"
-        tabIndex={0}
-        aria-label="魔術方塊計時區"
-        className={`timer-pad ${
-          isReady
-            ? 'timer-pad--ready'
-            : isHolding
-              ? 'timer-pad--holding'
-              : isRunning
-                ? 'timer-pad--running'
-                : isInspecting && inspectionElapsedMs >= 12000
-                  ? 'timer-pad--warn'
-                  : ''
-        }`}
-        onPointerDown={(e) => {
-          if (e.button !== 0 && e.pointerType === 'mouse') return;
-          e.preventDefault();
-          beginHold();
-        }}
-        onPointerUp={(e) => {
-          e.preventDefault();
-          releaseHold();
-        }}
-        onPointerCancel={() => {
-          if (phaseRef.current === 'holding') releaseHold();
-        }}
-      >
-        {justHitPb && !isRunning && !isHolding && !isReady && (
-          <span className="pb-badge">NEW SB / PB 個人最佳！</span>
-        )}
-        <div className="timer-digits" id="timer-display">
-          {mainDisplay}
+          {/* Floating 2D Scramble Net in bottom-right whitespace */}
+          {settings.showScramblePreview && !isRunning && (
+            <div
+              className="scramble-corner-float"
+              onPointerDown={(e) => e.stopPropagation()}
+              onPointerUp={(e) => e.stopPropagation()}
+            >
+              <ScramblePreview scramble={drawn.scramble} />
+            </div>
+          )}
         </div>
-        <p className="timer-hint">{statusHint}</p>
       </div>
 
-      {/* Quick actions for the latest solve (with confirmation on delete!) */}
+      {/* Quick actions for the latest solve (Delete opens ConfirmModal) */}
       <div className="latest-actions">
         {latestSolve ? (
           <>
@@ -620,42 +677,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
               >
                 DNF
               </button>
-
-              {confirmDeleteLatest ? (
-                <div className="confirm-inline">
-                  <button
-                    id="btn-latest-confirm-delete"
-                    type="button"
-                    className="btn-danger-sm"
-                    onClick={() => {
-                      onDeleteSolve(latestSolve.id);
-                      setCompSolveIds((prev) => prev.filter((id) => id !== latestSolve.id));
-                      setElapsedMs(0);
-                      setJustHitPb(false);
-                      setConfirmDeleteLatest(false);
-                    }}
-                  >
-                    確定刪除
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost-sm"
-                    onClick={() => setConfirmDeleteLatest(false)}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <button
-                  id="btn-latest-delete"
-                  type="button"
-                  className="penalty-btn penalty-btn--ghost"
-                  onClick={() => setConfirmDeleteLatest(true)}
-                  title="刪除此筆紀錄"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
+              <button
+                id="btn-latest-delete"
+                type="button"
+                className="penalty-btn penalty-btn--ghost"
+                onClick={() => setDeleteModalOpen(true)}
+                title="刪除此筆紀錄"
+              >
+                <Trash2 size={15} />
+              </button>
             </div>
           </>
         ) : (
@@ -688,6 +718,117 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <strong className="mini-stat__value">{stats.count}</strong>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        open={deleteModalOpen && Boolean(latestSolve)}
+        title="確定要刪除這筆成績？"
+        description={
+          latestSolve
+            ? `刪除後將無法復原此筆復原成績（${formatSolveDisplay(latestSolve)}）。`
+            : ''
+        }
+        detail={latestSolve?.scramble}
+        onCancel={() => setDeleteModalOpen(false)}
+        onConfirm={() => {
+          if (latestSolve) {
+            onDeleteSolve(latestSolve.id);
+            setCompSolveIds((prev) => prev.filter((id) => id !== latestSolve.id));
+            setElapsedMs(0);
+            setJustHitPb(false);
+          }
+          setDeleteModalOpen(false);
+        }}
+      />
+
+      {/* Competition 5-Solve Summary Modal */}
+      {showCompResultModal && compSolves.length === 5 && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setShowCompResultModal(false)}
+        >
+          <div className="modal-card modal-card--wide" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-card__header">
+              <div className="confirm-title-wrap">
+                <span className="comp-trophy-badge" aria-hidden="true">
+                  <Trophy size={18} />
+                </span>
+                <div>
+                  <h3 className="modal-card__title" style={{ margin: 0 }}>
+                    本輪 5 轉比賽結算
+                  </h3>
+                  <p className="modal-card__sub">WCA 去頭去尾規則（剔除最快與最慢各 1 次）</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setShowCompResultModal(false)}
+                aria-label="關閉"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="comp-modal-hero">
+              <div className="comp-modal-stat">
+                <span className="comp-modal-stat__label">本輪 Ao5</span>
+                <strong className="comp-modal-stat__val">
+                  {formatTime(compMetrics.ao5 ?? null)}
+                </strong>
+              </div>
+              <div className="comp-modal-stat">
+                <span className="comp-modal-stat__label">本輪 SB（單次最佳）</span>
+                <strong className="comp-modal-stat__val comp-modal-stat__val--green">
+                  {compMetrics.sb !== null ? formatTime(compMetrics.sb) : '—'}
+                </strong>
+              </div>
+            </div>
+
+            <div className="comp-modal-list">
+              {compSolves.map((sv, idx) => {
+                const isBest = idx === compMetrics.bestIdx;
+                const isWorst = idx === compMetrics.worstIdx;
+                const tStr = formatSolveDisplay(sv);
+                return (
+                  <div
+                    key={sv.id}
+                    className={`comp-modal-row ${isBest || isWorst ? 'comp-modal-row--trimmed' : ''}`}
+                  >
+                    <span className="comp-modal-row__idx">#{idx + 1}</span>
+                    <strong className="comp-modal-row__time">
+                      {isBest || isWorst ? `(${tStr})` : tStr}
+                    </strong>
+                    <span className="comp-modal-row__scramble">{sv.scramble}</span>
+                    {isBest && <span className="trim-tag trim-tag--best">最速剔除</span>}
+                    {isWorst && <span className="trim-tag trim-tag--worst">最慢剔除</span>}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="modal-card__footer">
+              <button type="button" className="btn-secondary" onClick={handleCopyCompResult}>
+                {copiedCompResult ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedCompResult ? '已複製成績' : '複製成績'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowCompResultModal(false)}
+              >
+                關閉
+              </button>
+              <button type="button" className="btn-primary" onClick={handleStartNewRound}>
+                <RotateCcw size={14} />
+                <span>開始下一輪</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

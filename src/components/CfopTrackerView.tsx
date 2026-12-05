@@ -16,6 +16,8 @@ interface CfopTrackerViewProps {
   onUpdateProgress: (id: string, patch: Partial<AlgorithmProgress>) => void;
 }
 
+type CategoryFilter = 'ALL' | 'TWO_LOOK' | CfopCategory;
+
 const STATUS_LABEL: Record<MasteryStatus, string> = {
   unlearned: '未學',
   learning: '練習中',
@@ -28,13 +30,35 @@ const NEXT_STATUS: Record<MasteryStatus, MasteryStatus> = {
   learned: 'unlearned',
 };
 
+const TWO_LOOK_SECTIONS: Array<{ title: string; category: CfopCategory; ids: string[] }> = [
+  {
+    title: '2-Look OLL · 步驟 1：頂層十字 (Edges)',
+    category: 'OLL',
+    ids: ['OLL-45', 'OLL-44', 'OLL-2'],
+  },
+  {
+    title: '2-Look OLL · 步驟 2：頂層全黃 (OCLL)',
+    category: 'OLL',
+    ids: ['OLL-27', 'OLL-26', 'OLL-21', 'OLL-22', 'OLL-23', 'OLL-24', 'OLL-25'],
+  },
+  {
+    title: '2-Look PLL · 步驟 1：角塊換位 (Corners)',
+    category: 'PLL',
+    ids: ['PLL-T', 'PLL-Y'],
+  },
+  {
+    title: '2-Look PLL · 步驟 2：稜塊換位 (EPLL)',
+    category: 'PLL',
+    ids: ['PLL-Ua', 'PLL-Ub', 'PLL-H', 'PLL-Z'],
+  },
+];
+
 export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   progress,
   onUpdateProgress,
 }) => {
-  const [category, setCategory] = useState<'ALL' | CfopCategory>('ALL');
+  const [category, setCategory] = useState<CategoryFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | MasteryStatus>('ALL');
-  const [twoLookOnly, setTwoLookOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedAlg, setSelectedAlg] = useState<CfopAlgorithm | null>(null);
   const [activeFormulaSlot, setActiveFormulaSlot] = useState<'main' | 'alt' | 'custom'>('main');
@@ -70,9 +94,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
 
   const grouped = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = ALL_CFOP_ALGORITHMS.filter((alg) => {
-      if (category !== 'ALL' && alg.category !== category) return false;
-      if (twoLookOnly && !alg.isTwoLook) return false;
+    const matchesSearchAndStatus = (alg: CfopAlgorithm) => {
       const st = progress[alg.id]?.status ?? 'unlearned';
       if (statusFilter !== 'ALL' && st !== statusFilter) return false;
       if (q) {
@@ -81,6 +103,28 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
         if (!haystack.includes(q)) return false;
       }
       return true;
+    };
+
+    // Dedicated structured 2-Look view
+    if (category === 'TWO_LOOK') {
+      const byId = new Map(ALL_CFOP_ALGORITHMS.map((a) => [a.id, a]));
+      const groups: Array<{ category: CfopCategory; groupName: string; items: CfopAlgorithm[] }> = [];
+      let totalFiltered = 0;
+      for (const sec of TWO_LOOK_SECTIONS) {
+        const items = sec.ids
+          .map((id) => byId.get(id))
+          .filter((a): a is CfopAlgorithm => Boolean(a) && matchesSearchAndStatus(a!));
+        if (items.length > 0) {
+          groups.push({ category: sec.category, groupName: sec.title, items });
+          totalFiltered += items.length;
+        }
+      }
+      return { totalFiltered, groups };
+    }
+
+    const filtered = ALL_CFOP_ALGORITHMS.filter((alg) => {
+      if (category !== 'ALL' && alg.category !== category) return false;
+      return matchesSearchAndStatus(alg);
     });
 
     const groups: Array<{ category: CfopCategory; groupName: string; items: CfopAlgorithm[] }> = [];
@@ -98,7 +142,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     }
 
     return { totalFiltered: filtered.length, groups };
-  }, [category, progress, search, statusFilter, twoLookOnly]);
+  }, [category, progress, search, statusFilter]);
 
   const openModal = (alg: CfopAlgorithm) => {
     const existing = progress[alg.id];
@@ -108,9 +152,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     setDraftNotes(existing?.notes ?? '');
   };
 
-  const closeModal = () => {
-    setSelectedAlg(null);
-  };
+  const closeModal = () => setSelectedAlg(null);
 
   const handleSaveModalDetails = () => {
     if (!selectedAlg) return;
@@ -176,22 +218,20 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
         <div className="cfop-meters">
           {(
             [
+              { key: 'TWO_LOOK', label: '2-Look 專區', desc: '新手必學 16 條', data: summary.TWO_LOOK },
               { key: 'F2L', label: 'F2L', desc: '前兩層', data: summary.F2L },
               { key: 'OLL', label: 'OLL', desc: '頂層翻色 · 雙公式', data: summary.OLL },
               { key: 'PLL', label: 'PLL', desc: '頂層換位 · 雙公式', data: summary.PLL },
             ] as const
           ).map((item) => {
             const pct = Math.round((item.data.learned / item.data.total) * 100);
-            const active = category === item.key && !twoLookOnly;
+            const active = category === item.key;
             return (
               <button
                 key={item.key}
                 type="button"
                 className={`meter-card ${active ? 'meter-card--active' : ''}`}
-                onClick={() => {
-                  setTwoLookOnly(false);
-                  setCategory(active ? 'ALL' : item.key);
-                }}
+                onClick={() => setCategory(active ? 'ALL' : item.key)}
               >
                 <div className="meter-card__head">
                   <span className="meter-card__title">
@@ -211,78 +251,60 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
               </button>
             );
           })}
-
-          <button
-            type="button"
-            className={`meter-card ${twoLookOnly ? 'meter-card--active' : ''}`}
-            onClick={() => {
-              setCategory('ALL');
-              setTwoLookOnly((prev) => !prev);
-            }}
-          >
-            <div className="meter-card__head">
-              <span className="meter-card__title">
-                2-Look <small>新手必學</small>
-              </span>
-              <span className="meter-card__count">
-                {summary.TWO_LOOK.learned}/{summary.TWO_LOOK.total}
-              </span>
-            </div>
-            <div className="progress-track">
-              <div
-                className="progress-fill progress-fill--learned"
-                style={{ width: `${(summary.TWO_LOOK.learned / summary.TWO_LOOK.total) * 100}%` }}
-              />
-              <div
-                className="progress-fill progress-fill--learning"
-                style={{ width: `${(summary.TWO_LOOK.learning / summary.TWO_LOOK.total) * 100}%` }}
-              />
-            </div>
-          </button>
         </div>
       </div>
 
-      {/* Filter & search controls */}
+      {/* Filter & search controls — sleek segmented controls instead of native <select> */}
       <div className="cfop-toolbar">
         <div className="tab-pills" role="tablist" aria-label="公式分類">
-          {(['ALL', 'F2L', 'OLL', 'PLL'] as const).map((cat) => (
+          {(
+            [
+              { key: 'ALL', label: `全部 (${CFOP_COUNTS.ALL})` },
+              { key: 'TWO_LOOK', label: `2-Look 專區 (${CFOP_COUNTS.TWO_LOOK})`, highlight: true },
+              { key: 'F2L', label: `F2L (${CFOP_COUNTS.F2L})` },
+              { key: 'OLL', label: `OLL (${CFOP_COUNTS.OLL})` },
+              { key: 'PLL', label: `PLL (${CFOP_COUNTS.PLL})` },
+            ] as const
+          ).map((item) => (
             <button
-              key={cat}
-              id={`filter-cat-${cat.toLowerCase()}`}
+              key={item.key}
+              id={`filter-cat-${item.key.toLowerCase()}`}
               type="button"
               role="tab"
-              aria-selected={category === cat}
-              className={`pill-btn ${category === cat ? 'pill-btn--active' : ''}`}
-              onClick={() => setCategory(cat)}
+              aria-selected={category === item.key}
+              className={`pill-btn ${category === item.key ? 'pill-btn--active' : ''} ${
+                'highlight' in item && item.highlight && category !== item.key ? 'pill-btn--twolook' : ''
+              }`}
+              onClick={() => setCategory(item.key)}
             >
-              {cat === 'ALL' ? `全部 (${CFOP_COUNTS.ALL})` : `${cat} (${CFOP_COUNTS[cat]})`}
+              {'highlight' in item && item.highlight && <Sparkles size={13} />}
+              <span>{item.label}</span>
             </button>
           ))}
         </div>
 
         <div className="cfop-toolbar__right">
-          <button
-            id="filter-twolook"
-            type="button"
-            className={`pill-btn pill-btn--outline ${twoLookOnly ? 'pill-btn--highlight' : ''}`}
-            onClick={() => setTwoLookOnly((v) => !v)}
-          >
-            <Sparkles size={14} />
-            <span>僅看 2-Look ({CFOP_COUNTS.TWO_LOOK})</span>
-          </button>
-
-          <select
-            id="filter-status"
-            aria-label="篩選熟練度"
-            className="select-input"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'ALL' | MasteryStatus)}
-          >
-            <option value="ALL">全部狀態</option>
-            <option value="unlearned">未學</option>
-            <option value="learning">練習中</option>
-            <option value="learned">已學會</option>
-          </select>
+          {/* Custom styled segmented status bar (replaces OS native <select>) */}
+          <div className="status-segmented" role="group" aria-label="篩選學習狀態">
+            {(
+              [
+                { key: 'ALL', label: '全部', dot: '' },
+                { key: 'unlearned', label: '未學', dot: 'unlearned' },
+                { key: 'learning', label: '練習中', dot: 'learning' },
+                { key: 'learned', label: '已學會', dot: 'learned' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`status-seg-btn ${statusFilter === opt.key ? 'status-seg-btn--active' : ''}`}
+                onClick={() => setStatusFilter(opt.key)}
+              >
+                {opt.dot && <i className={`seg-dot seg-dot--${opt.dot}`} aria-hidden="true" />}
+                <span>{opt.label}</span>
+              </button>
+            ))}
+          </div>
 
           <div className="search-box">
             <Search size={15} className="search-box__icon" />
@@ -297,6 +319,21 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
         </div>
       </div>
 
+      {/* Dedicated 2-Look banner when in 2-Look tab */}
+      {category === 'TWO_LOOK' && (
+        <div className="twolook-banner">
+          <div>
+            <h2 className="twolook-banner__title">2-Look OLL + 2-Look PLL 獨立專區</h2>
+            <p className="twolook-banner__desc">
+              先背熟這 16 條核心公式（10 條 2-Look OLL + 6 條 2-Look PLL），就能穩定完成所有頂層情況，之後再逐步擴充至完整 119 條 CFOP。
+            </p>
+          </div>
+          <span className="twolook-banner__stat">
+            {summary.TWO_LOOK.learned} / {summary.TWO_LOOK.total} 已學會
+          </span>
+        </div>
+      )}
+
       {/* Algorithm groups */}
       {grouped.totalFiltered === 0 ? (
         <div className="empty-state">
@@ -307,7 +344,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
             onClick={() => {
               setCategory('ALL');
               setStatusFilter('ALL');
-              setTwoLookOnly(false);
               setSearch('');
             }}
           >
@@ -417,10 +453,8 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
               </button>
             </div>
 
-            {/* Interactive 3D step-by-step animation player */}
             <CubeAnimator algorithm={modalActiveAlgString} size={146} />
 
-            {/* Formula switcher (Formula A / Formula B / Custom) */}
             <div className="modal-section">
               <div className="modal-label-row">
                 <div className="formula-tabs" role="tablist">

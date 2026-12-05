@@ -493,7 +493,7 @@ export const CubeDiagram: React.FC<DiagramProps> = React.memo(({ algorithm, size
 CubeDiagram.displayName = 'CubeDiagram';
 
 /**
- * Compact 2D unfolded cube net for visualizing the current WCA scramble.
+ * Crisp csTimer-style 2D unfolded cube net for visualizing the current WCA scramble.
  */
 export const ScramblePreview: React.FC<{ scramble: string }> = React.memo(({ scramble }) => {
   const state = useMemo(() => applyAlgorithm(scramble), [scramble]);
@@ -507,21 +507,23 @@ export const ScramblePreview: React.FC<{ scramble: string }> = React.memo(({ scr
     { offset: 27, gx: 1, gy: 2 }, // D
   ];
 
-  const cell = 11;
-  const gap = 1.5;
-  const faceSize = 3 * cell + 2 * gap;
+  const cell = 13;
+  const faceSize = 3 * cell;
   const faceGap = 5;
+  const pad = 2;
+  const totalW = 4 * faceSize + 3 * faceGap + pad * 2;
+  const totalH = 3 * faceSize + 2 * faceGap + pad * 2;
 
   return (
     <svg
-      width={4 * faceSize + 3 * faceGap + 4}
-      height={3 * faceSize + 2 * faceGap + 4}
-      viewBox={`0 0 ${4 * faceSize + 3 * faceGap + 4} ${3 * faceSize + 2 * faceGap + 4}`}
+      width={totalW}
+      height={totalH}
+      viewBox={`0 0 ${totalW} ${totalH}`}
       aria-label="打亂展開圖"
     >
       {faces.map(({ offset, gx, gy }) => {
-        const fx = 2 + gx * (faceSize + faceGap);
-        const fy = 2 + gy * (faceSize + faceGap);
+        const fx = pad + gx * (faceSize + faceGap);
+        const fy = pad + gy * (faceSize + faceGap);
         return (
           <g key={offset}>
             {Array.from({ length: 9 }).map((_, idx) => {
@@ -531,14 +533,13 @@ export const ScramblePreview: React.FC<{ scramble: string }> = React.memo(({ scr
               return (
                 <rect
                   key={idx}
-                  x={fx + c * (cell + gap)}
-                  y={fy + r * (cell + gap)}
+                  x={fx + c * cell}
+                  y={fy + r * cell}
                   width={cell}
                   height={cell}
-                  rx={2}
                   fill={color}
-                  stroke="rgba(15, 23, 42, 0.25)"
-                  strokeWidth={0.7}
+                  stroke="#1E293B"
+                  strokeWidth={0.85}
                 />
               );
             })}

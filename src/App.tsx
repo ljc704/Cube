@@ -18,7 +18,7 @@ import type {
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
   theme: 'light',
-  showScramblePreview: false,
+  showScramblePreview: true,
 };
 
 export function App() {
