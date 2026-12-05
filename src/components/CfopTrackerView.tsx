@@ -10,6 +10,7 @@ import type {
 } from '../types/cube';
 import { CubeAnimator } from './CubeAnimator';
 import { CubeDiagram } from './CubeDiagram';
+import { useOverlayBack } from '../hooks/useHistoryBack';
 
 interface CfopTrackerViewProps {
   progress: ProgressMap;
@@ -153,6 +154,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   };
 
   const closeModal = () => setSelectedAlg(null);
+  useOverlayBack(Boolean(selectedAlg), closeModal, 'cfop-alg-modal');
 
   const handleSaveModalDetails = () => {
     if (!selectedAlg) return;

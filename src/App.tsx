@@ -26,8 +26,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   showScramblePreview: true,
 };
 
+function parseTabFromHash(): ActiveTab {
+  const hash = window.location.hash.replace('#', '');
+  if (hash === 'timer' || hash === 'stats' || hash === 'cfop') return hash;
+  return 'cfop';
+}
+
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('cfop');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(() => parseTabFromHash());
   const [solves, setSolves] = useLocalStorage<SolveRecord[]>('cubeflow_solves_v1', []);
   const [compRounds, setCompRounds] = useLocalStorage<CompRound[]>('cubeflow_comp_rounds_v1', []);
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
@@ -38,6 +44,30 @@ export function App() {
 
   const isFirstRenderRef = useRef(true);
   const skipNextAutoSyncRef = useRef(false);
+
+  // Sync initial history entry and listen to browser/mobile Back & Forward
+  useEffect(() => {
+    const initial = parseTabFromHash();
+    if (!window.history.state?.__cubeTab) {
+      window.history.replaceState({ __cubeTab: initial }, '', `#${initial}`);
+    }
+    const onPopState = (e: PopStateEvent) => {
+      const next = (e.state?.__cubeTab as ActiveTab | undefined) ?? parseTabFromHash();
+      if (next === 'cfop' || next === 'timer' || next === 'stats') {
+        setActiveTabState(next);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const setActiveTab = useCallback((nextTab: ActiveTab) => {
+    setActiveTabState((prev) => {
+      if (prev === nextTab) return prev;
+      window.history.pushState({ __cubeTab: nextTab }, '', `#${nextTab}`);
+      return nextTab;
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;

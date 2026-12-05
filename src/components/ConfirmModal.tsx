@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useOverlayBack } from '../hooks/useHistoryBack';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -22,6 +23,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  useOverlayBack(open, onCancel, 'confirm-modal');
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {

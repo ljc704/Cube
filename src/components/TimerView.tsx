@@ -22,6 +22,7 @@ import {
 } from '../utils/stats';
 import { ConfirmModal } from './ConfirmModal';
 import { ScramblePreview } from './CubeDiagram';
+import { useOverlayBack } from '../hooks/useHistoryBack';
 
 type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
 type TimerMode = 'practice' | 'competition';
@@ -441,6 +442,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const isHolding = phase === 'holding';
   const isReady = phase === 'ready';
   const isZenFullscreen = isRunning || isInspecting;
+
+  useOverlayBack(showCompResultModal, () => setShowCompResultModal(false), 'comp-result-modal');
+  useOverlayBack(isZenFullscreen, cancelTiming, 'timer-zen');
 
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績）';
