@@ -9,11 +9,19 @@ import {
   getEffectiveTime,
 } from '../utils/stats';
 import { ConfirmModal } from './ConfirmModal';
+import { GithubBackupCard } from './GithubBackupCard';
+import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
 
 interface StatsViewProps {
   solves: SolveRecord[];
   compRounds: CompRound[];
   progress: ProgressMap;
+  ghConfig: GithubSyncConfig | null;
+  ghSyncing: boolean;
+  onUpdateGhConfig: (next: GithubSyncConfig | null) => void;
+  onBuildPayload: () => CloudBackupPayload;
+  onApplyPayload: (payload: CloudBackupPayload) => void;
+  onSyncNow: () => Promise<void>;
   onTogglePenalty: (id: string, penalty: Penalty) => void;
   onDeleteSolve: (id: string) => void;
   onClearSolves: () => void;
@@ -216,6 +224,12 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
 export const StatsView: React.FC<StatsViewProps> = ({
   solves,
   compRounds,
+  ghConfig,
+  ghSyncing,
+  onUpdateGhConfig,
+  onBuildPayload,
+  onApplyPayload,
+  onSyncNow,
   onTogglePenalty,
   onDeleteSolve,
   onClearSolves,
@@ -428,10 +442,20 @@ export const StatsView: React.FC<StatsViewProps> = ({
         )}
       </div>
 
-      {/* Backup & Restore */}
+      {/* GitHub Cloud Backup (Private Gist) */}
+      <GithubBackupCard
+        config={ghConfig}
+        syncing={ghSyncing}
+        onUpdateConfig={onUpdateGhConfig}
+        onBuildPayload={onBuildPayload}
+        onApplyPayload={onApplyPayload}
+        onSyncNow={onSyncNow}
+      />
+
+      {/* Local JSON Backup & Restore */}
       <div className="panel-card backup-card">
         <div>
-          <h2 className="panel-card__title">資料備份與還原</h2>
+          <h2 className="panel-card__title">本機 JSON 檔案備份</h2>
           <p className="backup-card__desc">
             所有 CFOP 學習進度、自訂公式與計時紀錄皆自動保存在本機瀏覽器中，也可隨時匯出 JSON 備份。
           </p>

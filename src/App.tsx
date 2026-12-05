@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Grid3X3, Moon, Sun, Timer } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BarChart3, Cloud, CloudOff, Grid3X3, Moon, RefreshCw, Sun, Timer } from 'lucide-react';
 import { CfopTrackerView } from './components/CfopTrackerView';
 import { StatsView } from './components/StatsView';
 import { TimerView } from './components/TimerView';
@@ -14,6 +14,11 @@ import type {
   ProgressMap,
   SolveRecord,
 } from './types/cube';
+import {
+  uploadBackupToGithub,
+  type CloudBackupPayload,
+  type GithubSyncConfig,
+} from './utils/githubSync';
 
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
@@ -22,13 +27,17 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export function App() {
-  // CFOP is the primary view!
   const [activeTab, setActiveTab] = useState<ActiveTab>('cfop');
   const [solves, setSolves] = useLocalStorage<SolveRecord[]>('cubeflow_solves_v1', []);
   const [compRounds, setCompRounds] = useLocalStorage<CompRound[]>('cubeflow_comp_rounds_v1', []);
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
+  const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
+  const [ghSyncing, setGhSyncing] = useState(false);
   const [timerActive, setTimerActive] = useState(false);
+
+  const isFirstRenderRef = useRef(true);
+  const skipNextAutoSyncRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -38,6 +47,73 @@ export function App() {
     () => ALL_CFOP_ALGORITHMS.filter((a) => progress[a.id]?.status === 'learned').length,
     [progress]
   );
+
+  const buildPayload = useCallback(
+    (): CloudBackupPayload => ({
+      app: 'CubeFlow',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      solves,
+      compRounds,
+      progress,
+      settings,
+    }),
+    [compRounds, progress, settings, solves]
+  );
+
+  const applyPayload = useCallback(
+    (parsed: Partial<CloudBackupPayload>) => {
+      skipNextAutoSyncRef.current = true;
+      if (Array.isArray(parsed.solves)) setSolves(parsed.solves);
+      if (Array.isArray(parsed.compRounds)) setCompRounds(parsed.compRounds);
+      if (parsed.progress && typeof parsed.progress === 'object') setProgress(parsed.progress);
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        setSettings((prev) => ({ ...prev, ...parsed.settings }));
+      }
+    },
+    [setCompRounds, setProgress, setSettings, setSolves]
+  );
+
+  const handleSyncNow = useCallback(async () => {
+    if (!ghConfig?.token) return;
+    setGhSyncing(true);
+    try {
+      const res = await uploadBackupToGithub(ghConfig.token, buildPayload(), ghConfig.gistId);
+      setGhConfig((prev) =>
+        prev
+          ? {
+              ...prev,
+              gistId: res.id,
+              gistUrl: res.html_url,
+              lastSyncedAt: Date.now(),
+            }
+          : prev
+      );
+    } finally {
+      setGhSyncing(false);
+    }
+  }, [buildPayload, ghConfig?.gistId, ghConfig?.token, setGhConfig]);
+
+  // Debounced auto-backup to GitHub Gist when data changes (3s quiet window)
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+    if (!ghConfig?.token || !ghConfig.autoSync) return;
+
+    const timer = window.setTimeout(() => {
+      handleSyncNow().catch(() => {
+        // Silent failure for background auto-sync; user can still trigger manual sync
+      });
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [solves, compRounds, progress, ghConfig?.token, ghConfig?.autoSync, handleSyncNow]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -97,15 +173,7 @@ export function App() {
   );
 
   const handleExportData = useCallback(() => {
-    const payload = {
-      app: 'CubeFlow',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      solves,
-      compRounds,
-      progress,
-      settings,
-    };
+    const payload = buildPayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -113,28 +181,18 @@ export function App() {
     a.download = `cubeflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [compRounds, progress, settings, solves]);
+  }, [buildPayload]);
 
   const handleImportData = useCallback(
     async (file: File) => {
       const text = await file.text();
-      const parsed = JSON.parse(text) as {
-        solves?: SolveRecord[];
-        compRounds?: CompRound[];
-        progress?: ProgressMap;
-        settings?: AppSettings;
-      };
+      const parsed = JSON.parse(text) as Partial<CloudBackupPayload>;
       if (!parsed || (typeof parsed.progress !== 'object' && !Array.isArray(parsed.solves))) {
         throw new Error('Invalid backup format');
       }
-      if (Array.isArray(parsed.solves)) setSolves(parsed.solves);
-      if (Array.isArray(parsed.compRounds)) setCompRounds(parsed.compRounds);
-      if (parsed.progress && typeof parsed.progress === 'object') setProgress(parsed.progress);
-      if (parsed.settings && typeof parsed.settings === 'object') {
-        setSettings((prev) => ({ ...prev, ...parsed.settings }));
-      }
+      applyPayload(parsed);
     },
-    [setCompRounds, setProgress, setSettings, setSolves]
+    [applyPayload]
   );
 
   return (
@@ -184,18 +242,41 @@ export function App() {
             </button>
           </nav>
 
-          <button
-            id="btn-theme-toggle"
-            type="button"
-            className="icon-btn"
-            onClick={() =>
-              handleUpdateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })
-            }
-            aria-label="切換深色或淺色模式"
-            title={settings.theme === 'light' ? '切換深色模式' : '切換淺色模式'}
-          >
-            {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-          </button>
+          <div className="topbar__right">
+            <button
+              id="btn-cloud-status"
+              type="button"
+              className={`cloud-pill ${ghConfig ? 'cloud-pill--connected' : ''}`}
+              onClick={() => setActiveTab('stats')}
+              title={
+                ghConfig
+                  ? `已連線 GitHub (@${ghConfig.username})，點擊管理雲端備份`
+                  : '前往設定 GitHub 雲端備份'
+              }
+            >
+              {ghSyncing ? (
+                <RefreshCw size={14} className="spin" />
+              ) : ghConfig ? (
+                <Cloud size={14} />
+              ) : (
+                <CloudOff size={14} />
+              )}
+              <span>{ghSyncing ? '同步中' : ghConfig ? '已雲端備份' : '雲端備份'}</span>
+            </button>
+
+            <button
+              id="btn-theme-toggle"
+              type="button"
+              className="icon-btn"
+              onClick={() =>
+                handleUpdateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })
+              }
+              aria-label="切換深色或淺色模式"
+              title={settings.theme === 'light' ? '切換深色模式' : '切換淺色模式'}
+            >
+              {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -220,6 +301,12 @@ export function App() {
             solves={solves}
             compRounds={compRounds}
             progress={progress}
+            ghConfig={ghConfig}
+            ghSyncing={ghSyncing}
+            onUpdateGhConfig={setGhConfig}
+            onBuildPayload={buildPayload}
+            onApplyPayload={applyPayload}
+            onSyncNow={handleSyncNow}
             onTogglePenalty={handleTogglePenalty}
             onDeleteSolve={handleDeleteSolve}
             onClearSolves={handleClearSolves}
@@ -256,7 +343,7 @@ export function App() {
           onClick={() => setActiveTab('stats')}
         >
           <BarChart3 size={20} />
-          <span>成績統計</span>
+          <span>統計與備份</span>
         </button>
       </nav>
     </div>

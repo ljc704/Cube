@@ -2147,6 +2147,239 @@ textarea:focus-visible {
 }
 
 /* =======================
+   GITHUB CLOUD BACKUP
+   ======================= */
+.topbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.cloud-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.cloud-pill--connected {
+  color: var(--green);
+  background: var(--green-soft);
+  border-color: transparent;
+}
+
+.gh-backup-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.gh-backup-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gh-backup-sub {
+  margin: 3px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.gh-connected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.gh-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gh-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.gh-steps__text {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 220px;
+}
+
+.gh-steps__text code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.gh-token-link {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gh-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gh-form .text-input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.gh-connected {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gh-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.gh-account-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gh-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+}
+
+.gh-account-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.gh-account-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.gh-gist-link {
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.gh-gist-link:hover {
+  text-decoration: underline;
+}
+
+.gh-autosync-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.gh-autosync-toggle input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--green);
+}
+
+.gh-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gh-disconnect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+
+.gh-status-msg {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.gh-status-msg--err {
+  color: var(--red);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+@media (max-width: 680px) {
+  .cloud-pill span {
+    display: none;
+  }
+  .gh-disconnect-btn {
+    margin-left: 0;
+  }
+}
+
+/* =======================
    RESPONSIVE BREAKPOINTS
    ======================= */
 @media (max-width: 820px) {
