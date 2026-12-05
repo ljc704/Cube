@@ -162,7 +162,7 @@ function draw3DCube(
 
   const cam = (p: Vec3): Vec3 => rotX(rotY(p, yaw), pitch);
   const fov = 7.2;
-  const scale = Math.min(width, height) * 0.255;
+  const scale = Math.min(width, height) * 0.205;
   const cx = width / 2;
   const cy = height / 2;
 

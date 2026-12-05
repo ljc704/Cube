@@ -2414,34 +2414,78 @@ textarea:focus-visible {
 .animator-move-card {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border-radius: 10px;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 9px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
 }
 
 .animator-move-big {
   font-family: var(--font-mono);
-  font-size: 1.2rem;
+  font-size: 0.92rem;
   font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
   background: var(--accent-primary);
   color: var(--accent-primary-fg);
+  white-space: nowrap;
 }
 
 .animator-move-big--idle {
   font-family: var(--font-sans);
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   background: var(--bg-subtle);
   color: var(--text-secondary);
 }
 
 .animator-move-desc {
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.anim-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 0.76rem;
+}
+
+.anim-btn--primary {
+  padding: 0 12px;
+}
+
+.animator-step-label {
+  font-size: 0.74rem;
+}
+
+.move-token {
+  font-size: 0.74rem;
+  padding: 3px 7px;
+}
+
+/* Pure distraction-free full-screen timer while running */
+.timer-pad--running {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  min-height: 100dvh;
+  border: none;
+  border-radius: 0;
+  background: var(--bg-canvas);
+  box-shadow: none;
+}
+
+.timer-view--focus .mode-bar,
+.timer-view--focus .comp-panel,
+.timer-view--focus .scramble-card,
+.timer-view--focus .latest-actions,
+.timer-view--focus .timer-stats-strip {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .gh-history {

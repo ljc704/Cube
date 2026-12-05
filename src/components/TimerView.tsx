@@ -628,7 +628,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <div className="timer-digits" id="timer-display">
             {mainDisplay}
           </div>
-          <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>{statusHint}</p>
+          {!isRunning && (
+            <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>
+              {statusHint}
+            </p>
+          )}
 
           {/* Floating 2D Scramble Net in bottom-right whitespace */}
           {settings.showScramblePreview && !isRunning && (
