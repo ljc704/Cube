@@ -1,9 +1,11 @@
-const CACHE_NAME = 'cubeflow-v1';
+const CACHE_NAME = 'cubeflow-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/index.html', '/manifest.json', '/icon.svg']))
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.addAll(['./', './index.html', './manifest.json', './icon.svg'])
+    )
   );
 });
 

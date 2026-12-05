@@ -2,14 +2,15 @@
   "name": "CubeFlow — 魔術方塊 CFOP 與計時器",
   "short_name": "CubeFlow",
   "description": "追蹤完整 CFOP 119 條公式學習進度與 WCA 標準魔術方塊計時器",
-  "start_url": "/",
+  "start_url": "/Cube/",
+  "scope": "/Cube/",
   "display": "standalone",
-  "background_color": "#F7F6F3",
+  "background_color": "#F5F4F0",
   "theme_color": "#141518",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "/Cube/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
