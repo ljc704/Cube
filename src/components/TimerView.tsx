@@ -109,12 +109,34 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const phaseRef = useRef<TimerPhase>('idle');
+  const timerPadRef = useRef<HTMLDivElement | null>(null);
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
   const inspectionPenaltyRef = useRef<Penalty>('none');
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
+
+  // Suppress mobile/tablet long-press context menu (Back/Reload/Share) & text selection on timer pad
+  useEffect(() => {
+    const el = timerPadRef.current;
+    if (!el) return;
+    const blockEvent = (e: Event) => {
+      e.preventDefault();
+    };
+    const blockTouchStart = (e: TouchEvent) => {
+      if (e.target instanceof Element && e.target.closest('.scramble-corner-float')) return;
+      e.preventDefault();
+    };
+    el.addEventListener('contextmenu', blockEvent, { passive: false });
+    el.addEventListener('selectstart', blockEvent, { passive: false });
+    el.addEventListener('touchstart', blockTouchStart, { passive: false });
+    return () => {
+      el.removeEventListener('contextmenu', blockEvent);
+      el.removeEventListener('selectstart', blockEvent);
+      el.removeEventListener('touchstart', blockTouchStart);
+    };
+  }, []);
 
   useEffect(() => {
     scrambleRef.current = scramble;
@@ -597,6 +619,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       {/* Main interactive timer pad with floating csTimer-style corner preview in whitespace */}
       <div className="timer-stage">
         <div
+          ref={timerPadRef}
           id="timer-pad"
           role="button"
           tabIndex={0}
@@ -610,6 +633,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   ? 'timer-pad--warn'
                   : ''
           }`}
+          onContextMenu={(e) => e.preventDefault()}
           onPointerDown={(e) => {
             if (e.button !== 0 && e.pointerType === 'mouse') return;
             e.preventDefault();
