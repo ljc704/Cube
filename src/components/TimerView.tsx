@@ -648,7 +648,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
           }}
         >
           {justHitPb && !isZenFullscreen && !isHolding && !isReady && (
-            <span className="pb-badge">NEW SB / PB 個人最佳！</span>
+            <span className="pb-badge">NEW PB 個人最佳！</span>
           )}
           <div className="timer-digits" id="timer-display">
             {mainDisplay}
@@ -719,7 +719,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       {/* Live stats strip */}
       <div className="timer-stats-strip">
         <div className="mini-stat">
-          <span className="mini-stat__label">單次最佳 SB</span>
+          <span className="mini-stat__label">單次最佳 PB</span>
           <strong className="mini-stat__value">
             {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
           </strong>

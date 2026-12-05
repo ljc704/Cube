@@ -370,7 +370,7 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
                           <div className="gh-history__meta">
                             CFOP {rev.log.cfopLearned}/119 · {rev.log.solveCount} 筆成績
                             {rev.log.bestSingleMs !== null
-                              ? ` · SB ${formatTime(rev.log.bestSingleMs)}`
+                              ? ` · PB ${formatTime(rev.log.bestSingleMs)}`
                               : ''}
                           </div>
                         ) : (

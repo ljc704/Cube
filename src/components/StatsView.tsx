@@ -262,7 +262,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       {/* KPI grid */}
       <div className="stats-kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-card__label">單次最佳 SB / PB</span>
+          <span className="kpi-card__label">單次最佳 PB</span>
           <strong className="kpi-card__value kpi-card__value--accent">
             {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
           </strong>
@@ -361,7 +361,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
         {solves.length === 0 ? (
           <div className="empty-state empty-state--compact">
-            <p>還沒有任何計時紀錄，完成復原後會自動計算 SB、Ao5 與 Ao12。</p>
+            <p>還沒有任何計時紀錄，完成復原後會自動計算 PB、Ao5 與 Ao12。</p>
             <button type="button" className="btn-primary" onClick={onGoToTimer}>
               前往計時器開始第一次復原
             </button>
@@ -390,7 +390,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       >
                         {formatSolveDisplay(solve)}
                       </strong>
-                      {isPb && <span className="pb-chip">SB</span>}
+                      {isPb && <span className="pb-chip">PB</span>}
                       <span className="solve-row__date">
                         {new Date(solve.createdAt).toLocaleString('zh-TW', {
                           month: '2-digit',
