@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cubeflow-v2';
+const CACHE_NAME = 'cubeflow-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

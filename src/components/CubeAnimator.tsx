@@ -516,8 +516,6 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
 
   const currentMoveStr = step > 0 ? moves[step - 1] : null;
   const currentMoveSpec = currentMoveStr ? getMoveSpec(currentMoveStr) : null;
-  const nextMoveStr = step < moves.length ? moves[step] : null;
-  const nextMoveSpec = nextMoveStr ? getMoveSpec(nextMoveStr) : null;
 
   return (
     <div className="animator-box">
@@ -564,21 +562,12 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
         </div>
 
         <div className="animator-meta">
-          <div className="animator-move-card">
-            {currentMoveSpec ? (
-              <>
-                <span className="animator-move-big">{currentMoveStr}</span>
-                <span className="animator-move-desc">{currentMoveSpec.labelZh}</span>
-              </>
-            ) : nextMoveSpec ? (
-              <>
-                <span className="animator-move-big animator-move-big--idle">準備</span>
-                <span className="animator-move-desc">
-                  下一步：{nextMoveStr}（{nextMoveSpec.labelZh}）
-                </span>
-              </>
-            ) : null}
-          </div>
+          {currentMoveSpec && (
+            <div className="animator-move-card">
+              <span className="animator-move-big">{currentMoveStr}</span>
+              <span className="animator-move-desc">{currentMoveSpec.labelZh}</span>
+            </div>
+          )}
 
           <span className="animator-step-label">
             步驟 {step} / {moves.length}

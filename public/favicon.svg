@@ -2,7 +2,7 @@
   <defs>
     <linearGradient id="solvedWhite" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#EEF2F6"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
     </linearGradient>
     <linearGradient id="solvedBlue" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#60A5FA"/>
@@ -12,60 +12,63 @@
       <stop offset="0%" stop-color="#FDBA74"/>
       <stop offset="100%" stop-color="#F97316"/>
     </linearGradient>
+    <!-- Clip to the exact outer hexagon so inner tile borders stay crisp black while outer silhouette has NO thick black border -->
+    <clipPath id="cubeClip">
+      <polygon points="256,84 406,170 406,342 256,428 106,342 106,170"/>
+    </clipPath>
   </defs>
 
   <!-- Pure white background -->
   <rect width="512" height="512" rx="116" fill="#FFFFFF"/>
 
-  <!-- Soft ambient shadow under stickerless cube -->
-  <ellipse cx="256" cy="422" rx="116" ry="18" fill="#0F172A" opacity="0.08"/>
+  <!-- Soft ambient shadow under cube -->
+  <ellipse cx="256" cy="426" rx="114" ry="16" fill="#0F172A" opacity="0.09"/>
 
-  <!-- Stickerless 3D Solved Cube (No black border! Top=White, Left=Blue, Right=Orange) -->
-  <!-- Subtle light core behind tiles for clean hairline gaps -->
-  <polygon points="256,86 404,171 404,341 256,426 108,341 108,171" fill="#E2E8F0"/>
+  <!-- Solved White-Blue-Orange cube clipped cleanly to outer silhouette (thin black tile lines inside, no thick black outer border) -->
+  <g clip-path="url(#cubeClip)">
+    <!-- TOP FACE: All 9 tiles solved White -->
+    <g fill="url(#solvedWhite)" stroke="#1E293B" stroke-width="5" stroke-linejoin="round">
+      <polygon points="256,84 306,113 256,141 206,113"/>
+      <polygon points="306,113 356,141 306,170 256,141"/>
+      <polygon points="356,141 406,170 356,199 306,170"/>
 
-  <!-- TOP FACE: All 9 tiles solved White with delicate hairline -->
-  <g fill="url(#solvedWhite)" stroke="#CBD5E1" stroke-width="1.5" stroke-linejoin="round">
-    <polygon points="256,88 303,115 256,142 209,115"/>
-    <polygon points="306,117 353,144 306,171 259,144"/>
-    <polygon points="356,146 402,172 356,199 309,172"/>
+      <polygon points="206,113 256,141 206,170 156,141"/>
+      <polygon points="256,141 306,170 256,199 206,170"/>
+      <polygon points="306,170 356,199 306,227 256,199"/>
 
-    <polygon points="206,117 253,144 206,171 159,144"/>
-    <polygon points="256,146 303,173 256,200 209,173"/>
-    <polygon points="306,175 353,202 306,229 259,202"/>
+      <polygon points="156,141 206,170 156,199 106,170"/>
+      <polygon points="206,170 256,199 206,227 156,199"/>
+      <polygon points="256,199 306,227 256,256 206,227"/>
+    </g>
 
-    <polygon points="156,146 203,173 156,200 110,173"/>
-    <polygon points="206,175 253,202 206,229 159,202"/>
-    <polygon points="256,204 303,231 256,258 209,231"/>
-  </g>
+    <!-- LEFT FACE: All 9 tiles solved Blue -->
+    <g fill="url(#solvedBlue)" stroke="#1E293B" stroke-width="5" stroke-linejoin="round">
+      <polygon points="106,170 156,199 156,256 106,227"/>
+      <polygon points="106,227 156,256 156,313 106,285"/>
+      <polygon points="106,285 156,313 156,371 106,342"/>
 
-  <!-- LEFT FACE: All 9 tiles solved Blue -->
-  <g fill="url(#solvedBlue)" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
-    <polygon points="108,175 155,202 155,257 108,230"/>
-    <polygon points="108,232 155,259 155,314 108,287"/>
-    <polygon points="108,289 155,316 155,370 108,343"/>
+      <polygon points="156,199 206,227 206,285 156,256"/>
+      <polygon points="156,256 206,285 206,342 156,313"/>
+      <polygon points="156,313 206,342 206,399 156,371"/>
 
-    <polygon points="157,204 204,231 204,286 157,259"/>
-    <polygon points="157,261 204,288 204,343 157,316"/>
-    <polygon points="157,318 204,345 204,398 157,371"/>
+      <polygon points="206,227 256,256 256,313 206,285"/>
+      <polygon points="206,285 256,313 256,371 206,342"/>
+      <polygon points="206,342 256,371 256,428 206,399"/>
+    </g>
 
-    <polygon points="206,233 254,260 254,315 206,288"/>
-    <polygon points="206,290 254,317 254,372 206,345"/>
-    <polygon points="206,347 254,374 254,427 206,400"/>
-  </g>
+    <!-- RIGHT FACE: All 9 tiles solved Orange -->
+    <g fill="url(#solvedOrange)" stroke="#1E293B" stroke-width="5" stroke-linejoin="round">
+      <polygon points="256,256 306,227 306,285 256,313"/>
+      <polygon points="256,313 306,285 306,342 256,371"/>
+      <polygon points="256,371 306,342 306,399 256,428"/>
 
-  <!-- RIGHT FACE: All 9 tiles solved Orange -->
-  <g fill="url(#solvedOrange)" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
-    <polygon points="258,260 306,233 306,288 258,315"/>
-    <polygon points="258,317 306,290 306,345 258,372"/>
-    <polygon points="258,374 306,347 306,400 258,427"/>
+      <polygon points="306,227 356,199 356,256 306,285"/>
+      <polygon points="306,285 356,256 356,313 306,342"/>
+      <polygon points="306,342 356,313 356,371 306,399"/>
 
-    <polygon points="308,231 355,204 355,259 308,286"/>
-    <polygon points="308,288 355,261 355,316 308,343"/>
-    <polygon points="308,345 355,318 355,371 308,398"/>
-
-    <polygon points="357,202 404,175 404,230 357,257"/>
-    <polygon points="357,259 404,232 404,287 357,314"/>
-    <polygon points="357,316 404,289 404,343 357,370"/>
+      <polygon points="356,199 406,170 406,227 356,256"/>
+      <polygon points="356,256 406,227 406,285 356,313"/>
+      <polygon points="356,313 406,285 406,342 356,371"/>
+    </g>
   </g>
 </svg>

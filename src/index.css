@@ -1938,24 +1938,26 @@ textarea:focus-visible {
 }
 
 /* =======================
-   FLOATING CORNER SCRAMBLE PREVIEW (csTimer-style whitespace)
+   SCRAMBLE PREVIEW IN BOTTOM WHITESPACE
    ======================= */
 .timer-stage {
   position: relative;
 }
 
-.scramble-corner-float {
-  position: absolute;
-  right: 16px;
-  bottom: 14px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-canvas) 82%, transparent);
-  border: 1px solid var(--border-subtle);
+.scramble-whitespace-row {
   display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.scramble-whitespace-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: default;
 }
 
 .timer-hint--cancel {

@@ -658,17 +658,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
               {statusHint}
             </p>
           )}
-
-          {/* Floating 2D Scramble Net in bottom-right whitespace */}
-          {settings.showScramblePreview && !isZenFullscreen && (
-            <div
-              className="scramble-corner-float"
-              onPointerDown={(e) => e.stopPropagation()}
-              onPointerUp={(e) => e.stopPropagation()}
-            >
-              <ScramblePreview scramble={scramble} />
-            </div>
-          )}
         </div>
       </div>
 
@@ -741,6 +730,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <strong className="mini-stat__value">{stats.count}</strong>
         </div>
       </div>
+
+      {/* Clean 2D Scramble Net in bottom-right whitespace (never overlaps timer text) */}
+      {settings.showScramblePreview && !isZenFullscreen && (
+        <div className="scramble-whitespace-row">
+          <div className="scramble-whitespace-box">
+            <ScramblePreview scramble={scramble} />
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       <ConfirmModal
