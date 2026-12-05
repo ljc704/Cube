@@ -6,7 +6,7 @@
   "scope": "/Cube/",
   "display": "standalone",
   "background_color": "#F5F4F0",
-  "theme_color": "#141518",
+  "theme_color": "#F5F4F0",
   "orientation": "portrait-primary",
   "icons": [
     {

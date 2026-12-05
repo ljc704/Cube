@@ -1,80 +1,69 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1E222A"/>
-      <stop offset="100%" stop-color="#101216"/>
+    <linearGradient id="bgLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#ECEFF4"/>
     </linearGradient>
-    <linearGradient id="topFace" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FDE047"/>
+    <linearGradient id="solvedTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A"/>
       <stop offset="100%" stop-color="#FACC15"/>
     </linearGradient>
-    <linearGradient id="leftFace" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="solvedLeft" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#4ADE80"/>
       <stop offset="100%" stop-color="#16A34A"/>
     </linearGradient>
-    <linearGradient id="rightFace" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F87171"/>
-      <stop offset="100%" stop-color="#DC2626"/>
-    </linearGradient>
-    <linearGradient id="accentBlue" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#60A5FA"/>
-      <stop offset="100%" stop-color="#2563EB"/>
-    </linearGradient>
-    <linearGradient id="accentOrange" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FB923C"/>
-      <stop offset="100%" stop-color="#EA580C"/>
+    <linearGradient id="solvedRight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="100%" stop-color="#EF4444"/>
     </linearGradient>
   </defs>
 
-  <!-- Sleek dark squircle background -->
-  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
-  <rect x="8" y="8" width="496" height="496" rx="108" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="4"/>
+  <!-- Bright luminous squircle background -->
+  <rect width="512" height="512" rx="116" fill="url(#bgLight)"/>
+  <rect x="6" y="6" width="500" height="500" rx="110" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="4"/>
 
-  <!-- Soft ground shadow under cube -->
-  <ellipse cx="256" cy="412" rx="126" ry="26" fill="#000000" opacity="0.42"/>
+  <!-- Soft ambient shadow under cube -->
+  <ellipse cx="256" cy="418" rx="122" ry="22" fill="#0F172A" opacity="0.14"/>
 
-  <!-- 3D Isometric Cube outer body -->
-  <polygon points="256,82 406,168 406,340 256,426 106,340 106,168" fill="#0B0D10" stroke="#0B0D10" stroke-width="14" stroke-linejoin="round"/>
+  <!-- 3D Isometric Solved Cube outer body -->
+  <polygon points="256,80 408,167 408,341 256,428 104,341 104,167" fill="#1E293B" stroke="#1E293B" stroke-width="14" stroke-linejoin="round"/>
 
-  <!-- TOP FACE (3x3 stickers, centered at (256,168)) -->
-  <!-- Row 0 (back) -->
-  <polygon points="256,93 301,119 256,145 211,119" fill="url(#topFace)"/>
-  <polygon points="306,122 351,148 306,174 261,148" fill="url(#topFace)"/>
-  <polygon points="356,151 397,174 356,198 311,174" fill="url(#accentOrange)"/>
-  <!-- Row 1 (mid) -->
-  <polygon points="206,122 251,148 206,174 161,148" fill="url(#topFace)"/>
-  <polygon points="256,151 301,177 256,203 211,177" fill="#FFFFFF"/>
-  <polygon points="306,180 351,206 306,232 261,206" fill="url(#topFace)"/>
-  <!-- Row 2 (front) -->
-  <polygon points="156,151 201,177 156,203 115,179" fill="url(#accentBlue)"/>
-  <polygon points="206,180 251,206 206,232 161,206" fill="url(#topFace)"/>
-  <polygon points="256,209 301,235 256,261 211,235" fill="url(#topFace)"/>
+  <!-- TOP FACE: All 9 stickers solved Yellow -->
+  <polygon points="256,92 301,118 256,144 211,118" fill="url(#solvedTop)"/>
+  <polygon points="306,121 351,147 306,173 261,147" fill="url(#solvedTop)"/>
+  <polygon points="356,150 398,174 356,198 311,174" fill="url(#solvedTop)"/>
 
-  <!-- LEFT FACE (Green + accent) -->
-  <!-- Col 0 (far left) -->
-  <polygon points="113,186 154,210 154,257 113,233" fill="url(#leftFace)"/>
-  <polygon points="113,240 154,264 154,311 113,287" fill="url(#leftFace)"/>
-  <polygon points="113,294 154,318 154,362 113,338" fill="url(#accentOrange)"/>
-  <!-- Col 1 (mid) -->
-  <polygon points="161,214 202,238 202,285 161,261" fill="url(#leftFace)"/>
-  <polygon points="161,268 202,292 202,339 161,315" fill="url(#leftFace)"/>
-  <polygon points="161,322 202,346 202,390 161,366" fill="url(#leftFace)"/>
-  <!-- Col 2 (front edge) -->
-  <polygon points="209,242 250,266 250,313 209,289" fill="url(#leftFace)"/>
-  <polygon points="209,296 250,320 250,367 209,343" fill="url(#topFace)"/>
-  <polygon points="209,350 250,374 250,418 209,394" fill="url(#leftFace)"/>
+  <polygon points="206,121 251,147 206,173 161,147" fill="url(#solvedTop)"/>
+  <polygon points="256,150 301,176 256,202 211,176" fill="url(#solvedTop)"/>
+  <polygon points="306,179 351,205 306,231 261,205" fill="url(#solvedTop)"/>
 
-  <!-- RIGHT FACE (Red + accent) -->
-  <!-- Col 0 (front edge) -->
-  <polygon points="262,266 303,242 303,289 262,313" fill="url(#rightFace)"/>
-  <polygon points="262,320 303,296 303,343 262,367" fill="url(#rightFace)"/>
-  <polygon points="262,374 303,350 303,394 262,418" fill="url(#accentBlue)"/>
-  <!-- Col 1 (mid) -->
-  <polygon points="310,238 351,214 351,261 310,285" fill="url(#rightFace)"/>
-  <polygon points="310,292 351,268 351,315 310,339" fill="url(#rightFace)"/>
-  <polygon points="310,346 351,322 351,366 310,390" fill="url(#rightFace)"/>
-  <!-- Col 2 (far right) -->
-  <polygon points="358,210 399,186 399,233 358,257" fill="url(#rightFace)"/>
-  <polygon points="358,264 399,240 399,287 358,311" fill="url(#rightFace)"/>
-  <polygon points="358,318 399,294 399,338 358,362" fill="url(#rightFace)"/>
+  <polygon points="156,150 201,176 156,202 114,178" fill="url(#solvedTop)"/>
+  <polygon points="206,179 251,205 206,231 161,205" fill="url(#solvedTop)"/>
+  <polygon points="256,208 301,234 256,260 211,234" fill="url(#solvedTop)"/>
+
+  <!-- LEFT FACE: All 9 stickers solved Green -->
+  <polygon points="112,186 154,210 154,257 112,233" fill="url(#solvedLeft)"/>
+  <polygon points="112,240 154,264 154,311 112,287" fill="url(#solvedLeft)"/>
+  <polygon points="112,294 154,318 154,363 112,339" fill="url(#solvedLeft)"/>
+
+  <polygon points="161,214 202,238 202,285 161,261" fill="url(#solvedLeft)"/>
+  <polygon points="161,268 202,292 202,339 161,315" fill="url(#solvedLeft)"/>
+  <polygon points="161,322 202,346 202,391 161,367" fill="url(#solvedLeft)"/>
+
+  <polygon points="209,242 250,266 250,313 209,289" fill="url(#solvedLeft)"/>
+  <polygon points="209,296 250,320 250,367 209,343" fill="url(#solvedLeft)"/>
+  <polygon points="209,350 250,374 250,419 209,395" fill="url(#solvedLeft)"/>
+
+  <!-- RIGHT FACE: All 9 stickers solved Red -->
+  <polygon points="262,266 303,242 303,289 262,313" fill="url(#solvedRight)"/>
+  <polygon points="262,320 303,296 303,343 262,367" fill="url(#solvedRight)"/>
+  <polygon points="262,374 303,350 303,395 262,419" fill="url(#solvedRight)"/>
+
+  <polygon points="310,238 351,214 351,261 310,285" fill="url(#solvedRight)"/>
+  <polygon points="310,292 351,268 351,315 310,339" fill="url(#solvedRight)"/>
+  <polygon points="310,346 351,322 351,367 310,391" fill="url(#solvedRight)"/>
+
+  <polygon points="358,210 400,186 400,233 358,257" fill="url(#solvedRight)"/>
+  <polygon points="358,264 400,240 400,287 358,311" fill="url(#solvedRight)"/>
+  <polygon points="358,318 400,294 400,339 358,363" fill="url(#solvedRight)"/>
 </svg>
