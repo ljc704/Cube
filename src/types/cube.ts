@@ -24,12 +24,15 @@ export type ProgressMap = Record<string, AlgorithmProgress>;
 
 export type Penalty = 'none' | '+2' | 'DNF';
 
+export type SolveMode = 'practice' | 'competition';
+
 export interface SolveRecord {
   id: string;
   timeMs: number;
   penalty: Penalty;
   scramble: string;
   createdAt: number;
+  mode?: SolveMode;
   note?: string;
   reconstruction?: string;
 }

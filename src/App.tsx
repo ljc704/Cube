@@ -23,6 +23,7 @@ import type {
   CompRound,
   Penalty,
   ProgressMap,
+  SolveMode,
   SolveRecord,
 } from './types/cube';
 import {
@@ -226,10 +227,26 @@ export function App() {
     [setSolves]
   );
 
-  const handleClearSolves = useCallback(() => {
-    setSolves([]);
-    setCompRounds([]);
-  }, [setCompRounds, setSolves]);
+  const handleClearSolves = useCallback(
+    (mode?: SolveMode) => {
+      if (!mode) {
+        setSolves([]);
+        setCompRounds([]);
+        return;
+      }
+      const compSolveIds = new Set(compRounds.flatMap((r) => r.solves.map((s) => s.id)));
+      const isCompSolve = (s: SolveRecord) =>
+        s.mode === 'competition' || (s.mode === undefined && compSolveIds.has(s.id));
+
+      if (mode === 'competition') {
+        setSolves((prev) => prev.filter((s) => !isCompSolve(s)));
+        setCompRounds([]);
+      } else {
+        setSolves((prev) => prev.filter((s) => isCompSolve(s)));
+      }
+    },
+    [compRounds, setCompRounds, setSolves]
+  );
 
   const handleUpdateProgress = useCallback(
     (id: string, patch: Partial<AlgorithmProgress>) => {

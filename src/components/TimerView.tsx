@@ -248,8 +248,16 @@ export const TimerView: React.FC<TimerViewProps> = ({
     [onRunningChange]
   );
 
-  const stats = useMemo(() => computeSessionStats(solves), [solves]);
-  const latestSolve = solves[0] ?? null;
+  const modeSolves = useMemo(
+    () =>
+      solves.filter((s) =>
+        mode === 'competition' ? s.mode === 'competition' : s.mode !== 'competition'
+      ),
+    [mode, solves]
+  );
+
+  const stats = useMemo(() => computeSessionStats(modeSolves), [modeSolves]);
+  const latestSolve = modeSolves[0] ?? null;
 
   const compSolves = useMemo(() => {
     const byId = new Map(solves.map((s) => [s.id, s]));
@@ -383,6 +391,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       penalty,
       scramble: scrambleRef.current,
       createdAt: Date.now(),
+      mode,
     };
     onAddSolve(newSolve);
     if (mode === 'competition') {

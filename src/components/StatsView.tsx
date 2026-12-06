@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, FileText, Share2, Trash2, Trophy, Upload } from 'lucide-react';
-import type { CompRound, Penalty, ProgressMap, SolveRecord } from '../types/cube';
+import { Download, FileText, Share2, Timer as TimerIcon, Trash2, Trophy, Upload } from 'lucide-react';
+import type { CompRound, Penalty, ProgressMap, SolveMode, SolveRecord } from '../types/cube';
 import { computeTps, countReconstructionMoves } from '../utils/reconstruction';
 import { generateOverviewShareCard } from '../utils/shareCard';
 import {
@@ -28,7 +28,7 @@ interface StatsViewProps {
   onTogglePenalty: (id: string, penalty: Penalty) => void;
   onUpdateSolve: (id: string, patch: Partial<SolveRecord>) => void;
   onDeleteSolve: (id: string) => void;
-  onClearSolves: () => void;
+  onClearSolves: (mode?: SolveMode) => void;
   onExportData: () => void;
   onImportData: (file: File) => Promise<void>;
   onGoToTimer: () => void;
@@ -243,19 +243,44 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onImportData,
   onGoToTimer,
 }) => {
-  const stats = useMemo(() => computeSessionStats(solves), [solves]);
+  const [statsMode, setStatsMode] = useState<SolveMode>('practice');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
+  // Backwards-compatible classification: solves explicitly tagged 'competition'
+  // OR legacy solves that belong to a recorded compRound are classified as competition.
+  const { practiceSolves, competitionSolves } = useMemo(() => {
+    const compIds = new Set(compRounds.flatMap((r) => r.solves.map((s) => s.id)));
+    const practice: SolveRecord[] = [];
+    const competition: SolveRecord[] = [];
+    for (const s of solves) {
+      const isComp = s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id));
+      if (isComp) competition.push(s);
+      else practice.push(s);
+    }
+    return { practiceSolves: practice, competitionSolves: competition };
+  }, [compRounds, solves]);
+
+  const activeSolves = statsMode === 'competition' ? competitionSolves : practiceSolves;
+  const stats = useMemo(() => computeSessionStats(activeSolves), [activeSolves]);
+
+  const bestCompRoundAo5 = useMemo(() => {
+    const validAo5s = compRounds
+      .map((r) => r.ao5)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    if (validAo5s.length === 0) return stats.bestAo5;
+    return Math.min(...validAo5s);
+  }, [compRounds, stats.bestAo5]);
+
   const selectedSolveIdx = useMemo(
-    () => (selectedSolveId ? solves.findIndex((s) => s.id === selectedSolveId) : -1),
-    [selectedSolveId, solves]
+    () => (selectedSolveId ? activeSolves.findIndex((s) => s.id === selectedSolveId) : -1),
+    [activeSolves, selectedSolveId]
   );
-  const selectedSolve = selectedSolveIdx >= 0 ? solves[selectedSolveIdx] : null;
-  const selectedSolveNumber = selectedSolveIdx >= 0 ? solves.length - selectedSolveIdx : 0;
+  const selectedSolve = selectedSolveIdx >= 0 ? activeSolves[selectedSolveIdx] : null;
+  const selectedSolveNumber = selectedSolveIdx >= 0 ? activeSolves.length - selectedSolveIdx : 0;
   const selectedSolveIsPb = useMemo(() => {
     if (!selectedSolve || stats.bestSingle === null) return false;
     const eff = getEffectiveTime(selectedSolve);
@@ -276,36 +301,86 @@ export const StatsView: React.FC<StatsViewProps> = ({
     }
   };
 
+  const isCompTab = statsMode === 'competition';
+
   return (
     <section className="stats-view">
+      {/* Mode Switcher: Practice vs Competition */}
+      <div className="mode-bar">
+        <div className="mode-switch" role="tablist" aria-label="成績統計分類">
+          <button
+            id="stats-tab-practice"
+            type="button"
+            role="tab"
+            aria-selected={!isCompTab}
+            className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
+            onClick={() => {
+              setStatsMode('practice');
+              setSelectedSolveId(null);
+            }}
+          >
+            <TimerIcon size={14} />
+            <span>自由練習 ({practiceSolves.length})</span>
+          </button>
+          <button
+            id="stats-tab-competition"
+            type="button"
+            role="tab"
+            aria-selected={isCompTab}
+            className={`mode-switch__btn ${isCompTab ? 'mode-switch__btn--active' : ''}`}
+            onClick={() => {
+              setStatsMode('competition');
+              setSelectedSolveId(null);
+            }}
+          >
+            <Trophy size={14} />
+            <span>
+              比賽模式 ({compRounds.length > 0 ? `${compRounds.length} 輪` : `${competitionSolves.length} 轉`})
+            </span>
+          </button>
+        </div>
+      </div>
+
       {/* KPI grid */}
       <div className="stats-kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-card__label">單次最佳 PB</span>
+          <span className="kpi-card__label">{isCompTab ? '比賽單次最佳 SB' : '單次最佳 PB'}</span>
           <strong className="kpi-card__value kpi-card__value--accent">
             {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
           </strong>
         </div>
         <div className="kpi-card">
-          <span className="kpi-card__label">最佳 Ao5</span>
+          <span className="kpi-card__label">{isCompTab ? '最佳比賽 Ao5' : '最佳 Ao5'}</span>
           <strong className="kpi-card__value">
-            {stats.bestAo5 === undefined ? '—' : formatTime(stats.bestAo5)}
+            {(isCompTab ? bestCompRoundAo5 : stats.bestAo5) === undefined
+              ? '—'
+              : formatTime((isCompTab ? bestCompRoundAo5 : stats.bestAo5) ?? null)}
           </strong>
           <span className="kpi-card__sub">
-            目前：{stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
+            {isCompTab
+              ? `最近一輪：${compRounds[0] ? formatTime(compRounds[0].ao5) : '—'}`
+              : `目前：${stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}`}
           </span>
         </div>
+        {isCompTab ? (
+          <div className="kpi-card">
+            <span className="kpi-card__label">完成比賽輪數</span>
+            <strong className="kpi-card__value">{compRounds.length}</strong>
+            <span className="kpi-card__sub">共 {competitionSolves.length} 次比賽復原</span>
+          </div>
+        ) : (
+          <div className="kpi-card">
+            <span className="kpi-card__label">最佳 Ao12</span>
+            <strong className="kpi-card__value">
+              {stats.bestAo12 === undefined ? '—' : formatTime(stats.bestAo12)}
+            </strong>
+            <span className="kpi-card__sub">
+              目前：{stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
+            </span>
+          </div>
+        )}
         <div className="kpi-card">
-          <span className="kpi-card__label">最佳 Ao12</span>
-          <strong className="kpi-card__value">
-            {stats.bestAo12 === undefined ? '—' : formatTime(stats.bestAo12)}
-          </strong>
-          <span className="kpi-card__sub">
-            目前：{stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
-          </span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-card__label">總平均 Mean</span>
+          <span className="kpi-card__label">{isCompTab ? '比賽平均 Mean' : '總平均 Mean'}</span>
           <strong className="kpi-card__value">
             {stats.mean !== null ? formatTime(stats.mean) : '—'}
           </strong>
@@ -315,8 +390,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
         </div>
       </div>
 
-      {/* Competition rounds history */}
-      {compRounds.length > 0 && (
+      {/* Competition rounds history (only inside Competition tab) */}
+      {isCompTab && (
         <div className="panel-card">
           <div className="panel-card__header">
             <h2 className="panel-card__title comp-title-inline">
@@ -324,48 +399,59 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </h2>
             <span className="panel-card__meta">共 {compRounds.length} 輪</span>
           </div>
-          <div className="comp-history-list">
-            {compRounds.map((r, idx) => (
-              <div key={r.id} className="comp-history-row">
-                <span className="solve-row__num">R{compRounds.length - idx}</span>
-                <div className="comp-history-row__metrics">
-                  <span>
-                    Ao5 <strong>{formatTime(r.ao5)}</strong>
-                  </span>
-                  <span>
-                    SB <strong className="text-green">{formatTime(r.sb)}</strong>
-                  </span>
-                  <span className="comp-history-row__times">
-                    {r.solves.map((sv) => formatSolveDisplay(sv)).join(' · ')}
+          {compRounds.length === 0 ? (
+            <div className="empty-state empty-state--compact">
+              <p>還沒有完成任何一輪 5 轉比賽，前往計時器切換至「比賽模式」即可開始。</p>
+              <button type="button" className="btn-primary" onClick={onGoToTimer}>
+                前往計時器開始比賽
+              </button>
+            </div>
+          ) : (
+            <div className="comp-history-list">
+              {compRounds.map((r, idx) => (
+                <div key={r.id} className="comp-history-row">
+                  <span className="solve-row__num">R{compRounds.length - idx}</span>
+                  <div className="comp-history-row__metrics">
+                    <span>
+                      Ao5 <strong>{formatTime(r.ao5)}</strong>
+                    </span>
+                    <span>
+                      SB <strong className="text-green">{formatTime(r.sb)}</strong>
+                    </span>
+                    <span className="comp-history-row__times">
+                      {r.solves.map((sv) => formatSolveDisplay(sv)).join(' · ')}
+                    </span>
+                  </div>
+                  <span className="solve-row__date">
+                    {new Date(r.completedAt).toLocaleString('zh-TW', {
+                      month: '2-digit',
+                      day: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 </div>
-                <span className="solve-row__date">
-                  {new Date(r.completedAt).toLocaleString('zh-TW', {
-                    month: '2-digit',
-                    day: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* Trend chart card */}
       <div className="panel-card">
         <div className="panel-card__header">
-          <h2 className="panel-card__title">成績進步曲線</h2>
+          <h2 className="panel-card__title">
+            {isCompTab ? '比賽成績進步曲線' : '自由練習進步曲線'}
+          </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="panel-card__meta">共 {solves.length} 筆紀錄</span>
+            <span className="panel-card__meta">共 {activeSolves.length} 筆紀錄</span>
             <button
               id="btn-share-stats-card"
               type="button"
               className="btn-secondary"
               style={{ padding: '6px 12px', fontSize: '0.8rem' }}
               onClick={() => {
-                generateOverviewShareCard({ solves, progress }).catch(() => {});
+                generateOverviewShareCard({ solves: activeSolves, progress }).catch(() => {});
               }}
             >
               <Share2 size={14} />
@@ -373,38 +459,44 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </button>
           </div>
         </div>
-        <TrendChart solves={solves} />
+        <TrendChart solves={activeSolves} />
       </div>
 
       {/* History list */}
       <div className="panel-card">
         <div className="panel-card__header">
-          <h2 className="panel-card__title">歷史復原紀錄</h2>
-          {solves.length > 0 && (
+          <h2 className="panel-card__title">
+            {isCompTab ? '比賽模式復原紀錄' : '自由練習復原紀錄'}
+          </h2>
+          {(activeSolves.length > 0 || (isCompTab && compRounds.length > 0)) && (
             <button
               id="btn-clear-solves"
               type="button"
               className="btn-ghost-sm"
               onClick={() => setClearModalOpen(true)}
             >
-              清空全部紀錄
+              {isCompTab ? '清空比賽紀錄' : '清空自由練習'}
             </button>
           )}
         </div>
 
-        {solves.length === 0 ? (
+        {activeSolves.length === 0 ? (
           <div className="empty-state empty-state--compact">
-            <p>還沒有任何計時紀錄，完成復原後會自動計算 PB、Ao5 與 Ao12。</p>
+            <p>
+              {isCompTab
+                ? '還沒有比賽模式的計時紀錄，完成比賽復原後會獨立統計 SB 與 Ao5。'
+                : '還沒有自由練習的計時紀錄，完成復原後會自動計算 PB、Ao5 與 Ao12。'}
+            </p>
             <button type="button" className="btn-primary" onClick={onGoToTimer}>
-              前往計時器開始第一次復原
+              前往計時器開始復原
             </button>
           </div>
         ) : (
           <div className="solve-list">
-            {solves.map((solve, idx) => {
-              const solveNumber = solves.length - idx;
+            {activeSolves.map((solve, idx) => {
+              const solveNumber = activeSolves.length - idx;
               const eff = getEffectiveTime(solve);
-              const isPb = eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
+              const isBest = eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
               const reconMoves = solve.reconstruction
                 ? countReconstructionMoves(solve.reconstruction)
                 : 0;
@@ -439,7 +531,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       >
                         {formatSolveDisplay(solve)}
                       </strong>
-                      {isPb && <span className="pb-chip">PB</span>}
+                      {isBest && <span className="pb-chip">{isCompTab ? 'SB' : 'PB'}</span>}
                       {solve.reconstruction && (
                         <span className="recon-chip">
                           重建
@@ -581,15 +673,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
         }}
       />
 
-      {/* Clear all solves modal */}
+      {/* Clear mode solves modal */}
       <ConfirmModal
         open={clearModalOpen}
-        title="確定要清空全部成績？"
-        description={`即將永久刪除全部 ${solves.length} 筆復原紀錄與 ${compRounds.length} 輪比賽紀錄（不會影響你的 CFOP 公式進度）。`}
+        title={isCompTab ? '確定要清空比賽模式成績？' : '確定要清空自由練習成績？'}
+        description={
+          isCompTab
+            ? `即將永久刪除 ${competitionSolves.length} 筆比賽復原紀錄與 ${compRounds.length} 輪比賽紀錄（不會影響自由練習成績與 CFOP 進度）。`
+            : `即將永久刪除 ${practiceSolves.length} 筆自由練習紀錄（不會影響比賽模式紀錄與 CFOP 進度）。`
+        }
         confirmLabel="確定清空"
         onCancel={() => setClearModalOpen(false)}
         onConfirm={() => {
-          onClearSolves();
+          onClearSolves(statsMode);
           setClearModalOpen(false);
         }}
       />
