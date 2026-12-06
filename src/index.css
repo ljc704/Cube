@@ -3088,8 +3088,8 @@ textarea:focus-visible {
 }
 
 .timer-view--kiosk .mode-bar,
-.timer-view--kiosk .scramble-card__header,
-.timer-view--kiosk .latest-actions {
+.timer-view--kiosk .latest-actions,
+.timer-view--kiosk .scramble-card__actions > *:not(#btn-new-scramble) {
   display: none !important;
 }
 
