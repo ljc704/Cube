@@ -1,16 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check,
-  Copy,
-  Eye,
-  FlipHorizontal2,
-  Play,
-  Search,
-  Shuffle,
-  Sparkles,
-  Timer as TimerIcon,
-  X,
-} from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Check, Copy, Eye, Play, Search, Shuffle, Sparkles, X } from 'lucide-react';
 import { ALL_CFOP_ALGORITHMS, CFOP_COUNTS } from '../data/cfop';
 import type {
   AlgorithmProgress,
@@ -19,8 +8,7 @@ import type {
   MasteryStatus,
   ProgressMap,
 } from '../types/cube';
-import { invertAlgorithm, mirrorAlgorithm, parseMoves } from '../utils/cubeEngine';
-import { formatTime } from '../utils/stats';
+import { invertAlgorithm, parseMoves } from '../utils/cubeEngine';
 import { CubeAnimator } from './CubeAnimator';
 import { CubeDiagram } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
@@ -103,7 +91,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedAlg, setSelectedAlg] = useState<CfopAlgorithm | null>(null);
   const [activeFormulaSlot, setActiveFormulaSlot] = useState<'main' | 'alt' | 'custom'>('main');
-  const [mirrorMode, setMirrorMode] = useState(false);
   const [draftCustomAlg, setDraftCustomAlg] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -111,10 +98,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const [trainerRevealed, setTrainerRevealed] = useState(false);
   const [trainerRandomAuf, setTrainerRandomAuf] = useState(true);
   const [trainerAuf, setTrainerAuf] = useState<AufMove>('');
-  const [trainerRunning, setTrainerRunning] = useState(false);
-  const [trainerElapsedMs, setTrainerElapsedMs] = useState(0);
-  const trainerStartRef = useRef(0);
-  const trainerRafRef = useRef<number | null>(null);
 
   const getStatus = (id: string): MasteryStatus => progress[id]?.status ?? 'unlearned';
 
@@ -198,7 +181,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     const existing = progress[alg.id];
     setSelectedAlg(alg);
     setActiveFormulaSlot('main');
-    setMirrorMode(false);
     setDraftCustomAlg(existing?.customAlgorithm ?? '');
     setDraftNotes(existing?.notes ?? '');
   };
@@ -206,51 +188,11 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const closeModal = () => setSelectedAlg(null);
   useOverlayBack(Boolean(selectedAlg), closeModal, 'cfop-alg-modal');
 
-  const stopTrainerTimerOnly = () => {
-    if (trainerRafRef.current !== null) {
-      window.cancelAnimationFrame(trainerRafRef.current);
-      trainerRafRef.current = null;
-    }
-    setTrainerRunning(false);
-  };
-
   const closeTrainer = () => {
-    stopTrainerTimerOnly();
-    setTrainerElapsedMs(0);
     setTrainerAlg(null);
     setTrainerRevealed(false);
   };
   useOverlayBack(Boolean(trainerAlg), closeTrainer, 'cfop-trainer-modal');
-
-  // Trainer execution timer rAF loop
-  useEffect(() => {
-    if (!trainerRunning) return;
-    const tick = () => {
-      setTrainerElapsedMs(performance.now() - trainerStartRef.current);
-      trainerRafRef.current = window.requestAnimationFrame(tick);
-    };
-    trainerRafRef.current = window.requestAnimationFrame(tick);
-    return () => {
-      if (trainerRafRef.current !== null) window.cancelAnimationFrame(trainerRafRef.current);
-    };
-  }, [trainerRunning]);
-
-  const toggleTrainerTimer = () => {
-    if (!trainerAlg) return;
-    if (trainerRunning) {
-      const finalMs = Math.max(50, Math.round(performance.now() - trainerStartRef.current));
-      stopTrainerTimerOnly();
-      setTrainerElapsedMs(finalMs);
-      const prevTimes = progress[trainerAlg.id]?.practiceTimes ?? [];
-      onUpdateProgress(trainerAlg.id, {
-        practiceTimes: [finalMs, ...prevTimes].slice(0, 20),
-      });
-    } else {
-      trainerStartRef.current = performance.now();
-      setTrainerElapsedMs(0);
-      setTrainerRunning(true);
-    }
-  };
 
   const filteredPool = useMemo(
     () => grouped.groups.flatMap((g) => g.items),
@@ -258,8 +200,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   );
 
   const pickRandomCase = (excludeId?: string) => {
-    stopTrainerTimerOnly();
-    setTrainerElapsedMs(0);
     const pool = filteredPool.length > 0 ? filteredPool : ALL_CFOP_ALGORITHMS;
     const candidates = pool.length > 1 && excludeId ? pool.filter((a) => a.id !== excludeId) : pool;
     const next = candidates[Math.floor(Math.random() * candidates.length)];
@@ -297,11 +237,10 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
 
   const modalActiveAlgString = useMemo(() => {
     if (!selectedAlg) return '';
-    let base = selectedAlg.algorithm;
-    if (activeFormulaSlot === 'alt' && selectedAlg.altAlgorithm) base = selectedAlg.altAlgorithm;
-    else if (activeFormulaSlot === 'custom' && draftCustomAlg.trim()) base = draftCustomAlg.trim();
-    return mirrorMode ? mirrorAlgorithm(base) : base;
-  }, [activeFormulaSlot, draftCustomAlg, mirrorMode, selectedAlg]);
+    if (activeFormulaSlot === 'alt' && selectedAlg.altAlgorithm) return selectedAlg.altAlgorithm;
+    if (activeFormulaSlot === 'custom' && draftCustomAlg.trim()) return draftCustomAlg.trim();
+    return selectedAlg.algorithm;
+  }, [activeFormulaSlot, draftCustomAlg, selectedAlg]);
 
   const modalSetupFormula = useMemo(
     () => (modalActiveAlgString ? invertAlgorithm(modalActiveAlgString) : ''),
@@ -658,15 +597,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
                       自訂公式
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`formula-tab formula-tab--mirror ${mirrorMode ? 'formula-tab--active' : ''}`}
-                    onClick={() => setMirrorMode((m) => !m)}
-                    title="自動轉換為左手鏡像公式並同步 3D 動畫"
-                  >
-                    <FlipHorizontal2 size={12} />
-                    <span>鏡像左手</span>
-                  </button>
                 </div>
                 <button
                   type="button"
@@ -805,42 +735,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
                 {trainerSetupFormula}
               </div>
             </div>
-
-            {/* Built-in per-algorithm execution timer */}
-            {(() => {
-              const times = progress[trainerAlg.id]?.practiceTimes ?? [];
-              const bestMs = times.length > 0 ? Math.min(...times) : null;
-              const avgMs =
-                times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : null;
-              return (
-                <div className="trainer-timer-card">
-                  <button
-                    type="button"
-                    className={`trainer-timer-pad ${trainerRunning ? 'trainer-timer-pad--running' : ''}`}
-                    onClick={toggleTrainerTimer}
-                  >
-                    <span className="trainer-timer-pad__digits">
-                      {formatTime(trainerElapsedMs, false)}
-                    </span>
-                    <span className="trainer-timer-pad__hint">
-                      <TimerIcon size={13} />
-                      <span>{trainerRunning ? '點擊停止並記錄秒數' : '點擊開始計時這條公式'}</span>
-                    </span>
-                  </button>
-                  <div className="trainer-timer-stats">
-                    <span>
-                      最佳 <strong>{bestMs !== null ? `${formatTime(bestMs)}s` : '—'}</strong>
-                    </span>
-                    <span>
-                      平均 <strong>{avgMs !== null ? `${formatTime(avgMs)}s` : '—'}</strong>
-                    </span>
-                    <span>
-                      練習 <strong>{times.length} 次</strong>
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
 
             {!trainerRevealed ? (
               <div className="trainer-hidden-box">

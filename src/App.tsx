@@ -25,7 +25,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   inspectionVoice: true,
   tabletStackmatMode: false,
   hideTimeWhileRunning: false,
-  targetSubSeconds: 20,
   theme: 'light',
   showScramblePreview: true,
 };
@@ -338,8 +337,6 @@ export function App() {
             solves={solves}
             compRounds={compRounds}
             progress={progress}
-            settings={settings}
-            onUpdateSettings={handleUpdateSettings}
             ghConfig={ghConfig}
             ghSyncing={ghSyncing}
             onUpdateGhConfig={setGhConfig}

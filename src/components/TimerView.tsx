@@ -443,21 +443,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
         e.preventDefault();
         if (e.repeat) return;
         beginHold();
-        return;
-      }
-
-      // Quick desktop shortcuts when idle
-      if (phaseRef.current === 'idle' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (e.code === 'KeyN') {
-          e.preventDefault();
-          setScramble(drawNextWcaScramble());
-        } else if (e.code === 'Digit2' && latestSolve) {
-          e.preventDefault();
-          onTogglePenalty(latestSolve.id, latestSolve.penalty === '+2' ? 'none' : '+2');
-        } else if (e.code === 'KeyD' && latestSolve) {
-          e.preventDefault();
-          onTogglePenalty(latestSolve.id, latestSolve.penalty === 'DNF' ? 'none' : 'DNF');
-        }
       }
     };
 
@@ -478,17 +463,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [
-    beginHold,
-    cancelTiming,
-    deleteModalOpen,
-    latestSolve,
-    onTogglePenalty,
-    releaseHold,
-    setPhaseSync,
-    showCompResultModal,
-    stopSolve,
-  ]);
+  }, [beginHold, cancelTiming, deleteModalOpen, releaseHold, setPhaseSync, showCompResultModal, stopSolve]);
 
   const handleStartNewRound = () => {
     setCompSolveIds([]);
