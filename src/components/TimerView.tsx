@@ -37,6 +37,9 @@ type TimerMode = 'practice' | 'competition';
 
 interface TimerViewProps {
   solves: SolveRecord[];
+  compRounds: CompRound[];
+  compSolveIds: string[];
+  onUpdateCompSolveIds: React.Dispatch<React.SetStateAction<string[]>>;
   settings: AppSettings;
   cfopLearned: number;
   kioskLocked: boolean;
@@ -97,6 +100,9 @@ function computeRoundMetrics(roundSolves: SolveRecord[]) {
 
 export const TimerView: React.FC<TimerViewProps> = ({
   solves,
+  compRounds,
+  compSolveIds,
+  onUpdateCompSolveIds: setCompSolveIds,
   settings,
   cfopLearned,
   kioskLocked,
@@ -109,7 +115,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   onRunningChange,
 }) => {
   const [mode, setMode] = useState<TimerMode>('practice');
-  const [compSolveIds, setCompSolveIds] = useState<string[]>([]);
   const [compRoundSaved, setCompRoundSaved] = useState(false);
   const [showCompResultModal, setShowCompResultModal] = useState(false);
   const [copiedCompResult, setCopiedCompResult] = useState(false);
@@ -272,17 +277,22 @@ export const TimerView: React.FC<TimerViewProps> = ({
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
     if (mode === 'competition' && compSolves.length === 5 && !compRoundSaved) {
+      const alreadyInHistory = compRounds.some(
+        (r) => r.solves.length === 5 && r.solves.every((s, idx) => s.id === compSolves[idx]?.id)
+      );
       setCompRoundSaved(true);
-      setShowCompResultModal(true);
-      onAddCompRound({
-        id: `round-${Date.now()}`,
-        solves: compSolves,
-        ao5: compMetrics.ao5 ?? null,
-        sb: compMetrics.sb,
-        completedAt: Date.now(),
-      });
+      if (!alreadyInHistory) {
+        setShowCompResultModal(true);
+        onAddCompRound({
+          id: `round-${Date.now()}`,
+          solves: compSolves,
+          ao5: compMetrics.ao5 ?? null,
+          sb: compMetrics.sb,
+          completedAt: Date.now(),
+        });
+      }
     }
-  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compSolves, mode, onAddCompRound]);
+  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compRounds, compSolves, mode, onAddCompRound]);
 
   const clearTimers = useCallback(() => {
     if (holdTimeoutRef.current !== null) {

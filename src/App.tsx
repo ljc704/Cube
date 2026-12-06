@@ -54,6 +54,10 @@ export function App() {
   const [activeTab, setActiveTabState] = useState<ActiveTab>(() => parseTabFromHash());
   const [solves, setSolves] = useLocalStorage<SolveRecord[]>('cubeflow_solves_v1', []);
   const [compRounds, setCompRounds] = useLocalStorage<CompRound[]>('cubeflow_comp_rounds_v1', []);
+  const [activeCompSolveIds, setActiveCompSolveIds] = useLocalStorage<string[]>(
+    'cubeflow_comp_current_v1',
+    []
+  );
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
@@ -75,8 +79,12 @@ export function App() {
   }, [ghConfig]);
 
   useEffect(() => {
-    localEmptyRef.current = solves.length === 0 && Object.keys(progress).length === 0;
-  }, [progress, solves.length]);
+    localEmptyRef.current =
+      solves.length === 0 &&
+      compRounds.length === 0 &&
+      activeCompSolveIds.length === 0 &&
+      Object.keys(progress).length === 0;
+  }, [activeCompSolveIds.length, compRounds.length, progress, solves.length]);
 
   useEffect(() => {
     return subscribePwaUpdate((hasUpdate) => {
@@ -131,23 +139,67 @@ export function App() {
       exportedAt: new Date().toISOString(),
       solves,
       compRounds,
+      activeCompSolveIds,
       progress,
       settings,
     }),
-    [compRounds, progress, settings, solves]
+    [activeCompSolveIds, compRounds, progress, settings, solves]
   );
 
   const applyPayload = useCallback(
     (parsed: Partial<CloudBackupPayload>) => {
       skipNextAutoSyncRef.current = true;
-      if (Array.isArray(parsed.solves)) setSolves(parsed.solves);
-      if (Array.isArray(parsed.compRounds)) setCompRounds(parsed.compRounds);
+      const restoredRounds = Array.isArray(parsed.compRounds) ? parsed.compRounds : undefined;
+      const restoredActiveIds = Array.isArray(parsed.activeCompSolveIds)
+        ? parsed.activeCompSolveIds
+        : undefined;
+
+      if (restoredRounds) {
+        setCompRounds(
+          restoredRounds.map((r) => ({
+            ...r,
+            solves: Array.isArray(r.solves)
+              ? r.solves.map((s) => ({ ...s, mode: 'competition' as const }))
+              : [],
+          }))
+        );
+      }
+      if (restoredActiveIds) {
+        setActiveCompSolveIds(restoredActiveIds);
+      }
+
+      if (Array.isArray(parsed.solves)) {
+        const compSolveIdSet = new Set<string>([
+          ...(restoredRounds?.flatMap((r) => r.solves.map((s) => s.id)) ?? []),
+          ...(restoredActiveIds ?? []),
+        ]);
+        const normalizedSolves: SolveRecord[] = parsed.solves.map((s) =>
+          s.mode === 'competition' || (s.mode === undefined && compSolveIdSet.has(s.id))
+            ? { ...s, mode: 'competition' }
+            : s
+        );
+        // Ensure every solve recorded in compRounds is also present in solves
+        const existingIds = new Set(normalizedSolves.map((s) => s.id));
+        if (restoredRounds) {
+          for (const r of restoredRounds) {
+            for (const rs of r.solves) {
+              if (!existingIds.has(rs.id)) {
+                normalizedSolves.push({ ...rs, mode: 'competition' });
+                existingIds.add(rs.id);
+              }
+            }
+          }
+          normalizedSolves.sort((a, b) => b.createdAt - a.createdAt);
+        }
+        setSolves(normalizedSolves);
+      }
+
       if (parsed.progress && typeof parsed.progress === 'object') setProgress(parsed.progress);
       if (parsed.settings && typeof parsed.settings === 'object') {
         setSettings((prev) => ({ ...prev, ...parsed.settings }));
       }
     },
-    [setCompRounds, setProgress, setSettings, setSolves]
+    [setActiveCompSolveIds, setCompRounds, setProgress, setSettings, setSolves]
   );
 
   const handleSyncNow = useCallback(
@@ -199,7 +251,9 @@ export function App() {
         }
         const { payload, updatedAt } = await downloadBackupWithMeta(cfg.token, gistId);
         const cloudHasData =
-          (payload.solves?.length ?? 0) > 0 || Object.keys(payload.progress ?? {}).length > 0;
+          (payload.solves?.length ?? 0) > 0 ||
+          (payload.compRounds?.length ?? 0) > 0 ||
+          Object.keys(payload.progress ?? {}).length > 0;
         const isCloudNewer = updatedAt > (cfg.lastSyncedAt ?? 0) + 2000;
         const shouldRestore = isCloudNewer || (localEmptyRef.current && cloudHasData);
 
@@ -218,8 +272,9 @@ export function App() {
           const learned = Object.values(payload.progress ?? {}).filter(
             (p) => p?.status === 'learned'
           ).length;
+          const compCount = payload.compRounds?.length ?? 0;
           setCloudToast(
-            `已自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績 · CFOP ${learned}/${ALL_CFOP_ALGORITHMS.length}）`
+            `已自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績${compCount > 0 ? ` · ${compCount} 輪比賽` : ''} · CFOP ${learned}/${ALL_CFOP_ALGORITHMS.length}）`
           );
           window.setTimeout(() => setCloudToast(null), 4000);
         }
@@ -260,7 +315,7 @@ export function App() {
     }, 3000);
 
     return () => window.clearTimeout(timer);
-  }, [solves, compRounds, progress, ghConfig?.token, ghConfig?.autoSync, handleSyncNow]);
+  }, [solves, compRounds, activeCompSolveIds, progress, ghConfig?.token, ghConfig?.autoSync, handleSyncNow]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
@@ -300,8 +355,9 @@ export function App() {
   const handleDeleteSolve = useCallback(
     (id: string) => {
       setSolves((prev) => prev.filter((s) => s.id !== id));
+      setActiveCompSolveIds((prev) => prev.filter((cid) => cid !== id));
     },
-    [setSolves]
+    [setActiveCompSolveIds, setSolves]
   );
 
   const handleClearSolves = useCallback(
@@ -309,20 +365,25 @@ export function App() {
       if (!mode) {
         setSolves([]);
         setCompRounds([]);
+        setActiveCompSolveIds([]);
         return;
       }
-      const compSolveIds = new Set(compRounds.flatMap((r) => r.solves.map((s) => s.id)));
+      const compSolveIds = new Set([
+        ...compRounds.flatMap((r) => r.solves.map((s) => s.id)),
+        ...activeCompSolveIds,
+      ]);
       const isCompSolve = (s: SolveRecord) =>
         s.mode === 'competition' || (s.mode === undefined && compSolveIds.has(s.id));
 
       if (mode === 'competition') {
         setSolves((prev) => prev.filter((s) => !isCompSolve(s)));
         setCompRounds([]);
+        setActiveCompSolveIds([]);
       } else {
         setSolves((prev) => prev.filter((s) => isCompSolve(s)));
       }
     },
-    [compRounds, setCompRounds, setSolves]
+    [activeCompSolveIds, compRounds, setActiveCompSolveIds, setCompRounds, setSolves]
   );
 
   const handleUpdateProgress = useCallback(
@@ -357,7 +418,12 @@ export function App() {
     async (file: File) => {
       const text = await file.text();
       const parsed = JSON.parse(text) as Partial<CloudBackupPayload>;
-      if (!parsed || (typeof parsed.progress !== 'object' && !Array.isArray(parsed.solves))) {
+      if (
+        !parsed ||
+        (typeof parsed.progress !== 'object' &&
+          !Array.isArray(parsed.solves) &&
+          !Array.isArray(parsed.compRounds))
+      ) {
         throw new Error('Invalid backup format');
       }
       applyPayload(parsed);
@@ -454,6 +520,9 @@ export function App() {
         {activeTab === 'timer' && (
           <TimerView
             solves={solves}
+            compRounds={compRounds}
+            compSolveIds={activeCompSolveIds}
+            onUpdateCompSolveIds={setActiveCompSolveIds}
             settings={settings}
             cfopLearned={learnedCount}
             kioskLocked={kioskLocked}

@@ -11,6 +11,7 @@ export interface CloudBackupPayload {
   exportedAt: string;
   solves: SolveRecord[];
   compRounds: CompRound[];
+  activeCompSolveIds?: string[];
   progress: ProgressMap;
   settings: AppSettings;
 }
@@ -20,8 +21,10 @@ export interface BackupLogEntry {
   source: 'manual' | 'auto';
   cfopLearned: number;
   solveCount: number;
+  compSolveCount?: number;
   compRoundCount: number;
   bestSingleMs: number | null;
+  bestCompSbMs?: number | null;
 }
 
 export interface CloudBackupRevision {
@@ -61,14 +64,29 @@ export function buildLogEntry(
   const cfopLearned = Object.values(payload.progress || {}).filter(
     (p) => p?.status === 'learned'
   ).length;
-  const stats = computeSessionStats(payload.solves || []);
+  const allSolves = payload.solves || [];
+  const rounds = payload.compRounds || [];
+  const compIds = new Set([
+    ...rounds.flatMap((r) => r.solves.map((s) => s.id)),
+    ...(payload.activeCompSolveIds || []),
+  ]);
+  const compSolves = allSolves.filter(
+    (s) => s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id))
+  );
+  const practiceSolves = allSolves.filter(
+    (s) => !(s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id)))
+  );
+  const practiceStats = computeSessionStats(practiceSolves);
+  const compStats = computeSessionStats(compSolves);
   return {
     createdAt: Date.now(),
     source,
     cfopLearned,
-    solveCount: payload.solves?.length ?? 0,
-    compRoundCount: payload.compRounds?.length ?? 0,
-    bestSingleMs: stats.bestSingle,
+    solveCount: allSolves.length,
+    compSolveCount: compSolves.length,
+    compRoundCount: rounds.length,
+    bestSingleMs: practiceStats.bestSingle,
+    bestCompSbMs: compStats.bestSingle,
   };
 }
 
@@ -245,7 +263,12 @@ export async function downloadBackupWithMeta(
   }
 
   const parsed = JSON.parse(rawText) as CloudBackupPayload;
-  if (!parsed || (typeof parsed.progress !== 'object' && !Array.isArray(parsed.solves))) {
+  if (
+    !parsed ||
+    (typeof parsed.progress !== 'object' &&
+      !Array.isArray(parsed.solves) &&
+      !Array.isArray(parsed.compRounds))
+  ) {
     throw new Error('雲端備份格式不正確。');
   }
   const gistMs = data.updated_at ? Date.parse(data.updated_at) : NaN;

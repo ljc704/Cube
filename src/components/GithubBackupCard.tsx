@@ -109,7 +109,9 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
         setTokenInput('');
         showNotice(
           'ok',
-          `已連線 @${user.login}，並自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績）！`
+          `已連線 @${user.login}，並自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績${
+            (payload.compRounds?.length ?? 0) > 0 ? `、${payload.compRounds.length} 輪比賽` : ''
+          }）！`
         );
       } else {
         const created = await uploadBackupToGithub(cleaned, onBuildPayload(), undefined, 'manual');
@@ -171,7 +173,9 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
       });
       showNotice(
         'ok',
-        `已還原完成（共 ${payload.solves?.length ?? 0} 筆成績、CFOP 進度已同步）！`
+        `已還原完成（共 ${payload.solves?.length ?? 0} 筆成績${
+          (payload.compRounds?.length ?? 0) > 0 ? `、${payload.compRounds.length} 輪比賽` : ''
+        }，CFOP 進度已同步）！`
       );
     } catch (err) {
       showNotice('err', err instanceof Error ? err.message : '還原失敗。');
@@ -386,8 +390,14 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
                         {rev.log ? (
                           <div className="gh-history__meta">
                             CFOP {rev.log.cfopLearned}/119 · {rev.log.solveCount} 筆成績
+                            {rev.log.compRoundCount > 0
+                              ? ` · 比賽 ${rev.log.compRoundCount} 輪`
+                              : ''}
                             {rev.log.bestSingleMs !== null
                               ? ` · PB ${formatTime(rev.log.bestSingleMs)}`
+                              : ''}
+                            {rev.log.bestCompSbMs !== undefined && rev.log.bestCompSbMs !== null
+                              ? ` · SB ${formatTime(rev.log.bestCompSbMs)}`
                               : ''}
                           </div>
                         ) : (
