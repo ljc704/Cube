@@ -46,6 +46,7 @@ export type ActiveTab = 'cfop' | 'timer' | 'stats';
 export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
+  tabletStackmatMode: boolean;
   theme: 'light' | 'dark';
   showScramblePreview: boolean;
 }

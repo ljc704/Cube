@@ -4,6 +4,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Hand,
   RefreshCw,
   RotateCcw,
   Timer as TimerIcon,
@@ -111,9 +112,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [justHitPb, setJustHitPb] = useState(false);
   const [cancelledNotice, setCancelledNotice] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [leftHandDown, setLeftHandDown] = useState(false);
+  const [rightHandDown, setRightHandDown] = useState(false);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
+  const leftPointersRef = useRef<Set<number>>(new Set());
+  const rightPointersRef = useRef<Set<number>>(new Set());
+  const pointerSideRef = useRef<Map<number, 'left' | 'right'>>(new Map());
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
   const inspectionPenaltyRef = useRef<Penalty>('none');
@@ -126,6 +132,42 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
+
+  const isTabletMode = Boolean(settings.tabletStackmatMode);
+
+  // Keep screen awake on tablets when Stackmat mode is enabled or while inspecting/running
+  useEffect(() => {
+    const shouldWake = isTabletMode || phase === 'running' || phase === 'inspecting';
+    if (!shouldWake || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+
+    let lock: WakeLockSentinel | null = null;
+    let active = true;
+
+    const acquire = async () => {
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        if (!active && lock) {
+          await lock.release();
+        }
+      } catch {
+        // Ignore unsupported or denied wake lock
+      }
+    };
+
+    acquire();
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && active) acquire();
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVis);
+      if (lock) {
+        lock.release().catch(() => {});
+      }
+    };
+  }, [isTabletMode, phase]);
 
   // Suppress mobile/tablet long-press context menu (Back/Reload/Share) & text selection on timer pad
   useEffect(() => {
@@ -260,8 +302,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [effectiveInspection, phase, settings.inspectionVoice]);
 
+  const resetHandPointers = useCallback(() => {
+    leftPointersRef.current.clear();
+    rightPointersRef.current.clear();
+    pointerSideRef.current.clear();
+    setLeftHandDown(false);
+    setRightHandDown(false);
+  }, []);
+
   const cancelTiming = useCallback(() => {
     clearTimers();
+    resetHandPointers();
     inspectionStartRef.current = 0;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
@@ -270,7 +321,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setPhaseSync('idle');
     setCancelledNotice(true);
     window.setTimeout(() => setCancelledNotice(false), 2200);
-  }, [clearTimers, setPhaseSync]);
+  }, [clearTimers, resetHandPointers, setPhaseSync]);
 
   const stopSolve = useCallback(() => {
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
@@ -480,13 +531,98 @@ export const TimerView: React.FC<TimerViewProps> = ({
   useOverlayBack(showCompResultModal, () => setShowCompResultModal(false), 'comp-result-modal');
   useOverlayBack(isZenFullscreen, cancelTiming, 'timer-zen');
 
+  const handlePadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.preventDefault();
+
+    if (!isTabletMode) {
+      beginHold();
+      return;
+    }
+
+    if (compComplete || deleteModalOpen || showCompResultModal) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const side: 'left' | 'right' = e.clientX < rect.left + rect.width / 2 ? 'left' : 'right';
+    pointerSideRef.current.set(e.pointerId, side);
+    if (side === 'left') {
+      leftPointersRef.current.add(e.pointerId);
+      setLeftHandDown(true);
+    } else {
+      rightPointersRef.current.add(e.pointerId);
+      setRightHandDown(true);
+    }
+
+    const bothDown = leftPointersRef.current.size > 0 && rightPointersRef.current.size > 0;
+    const cur = phaseRef.current;
+
+    if (cur === 'running') {
+      // Real Stackmat: both hands slapping down stops the timer
+      if (bothDown) {
+        stopSolve();
+      }
+      return;
+    }
+
+    // Start 15s inspection on first tap if inspection is enabled and we're idle
+    if (effectiveInspection && cur === 'idle') {
+      beginHold();
+      return;
+    }
+
+    // Both hands down starts 300ms hold-to-ready
+    if (bothDown && (cur === 'idle' || cur === 'inspecting')) {
+      beginHold();
+    }
+  };
+
+  const handlePadPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (!isTabletMode) {
+      releaseHold();
+      return;
+    }
+
+    const side = pointerSideRef.current.get(e.pointerId);
+    pointerSideRef.current.delete(e.pointerId);
+    if (side === 'left') {
+      leftPointersRef.current.delete(e.pointerId);
+      setLeftHandDown(leftPointersRef.current.size > 0);
+    } else if (side === 'right') {
+      rightPointersRef.current.delete(e.pointerId);
+      setRightHandDown(rightPointersRef.current.size > 0);
+    }
+
+    const bothDown = leftPointersRef.current.size > 0 && rightPointersRef.current.size > 0;
+    const anyDown = leftPointersRef.current.size > 0 || rightPointersRef.current.size > 0;
+    const cur = phaseRef.current;
+
+    if (cur === 'stopped') {
+      if (!anyDown) setPhaseSync('idle');
+      return;
+    }
+    if (cur === 'holding' && !bothDown) {
+      releaseHold();
+      return;
+    }
+    if (cur === 'ready' && !bothDown) {
+      releaseHold();
+    }
+  };
+
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績）';
     if (compComplete) return '本輪 5 轉比賽已完成！可查看結算或開始下一輪比賽';
-    if (isReady) return '放開開始計時！（按 ESC 取消）';
-    if (isHolding) return '繼續按住...（按 ESC 取消）';
+    if (isReady) return isTabletMode ? '雙手放開開始計時！' : '放開開始計時！（按 ESC 取消）';
+    if (isHolding) return isTabletMode ? '雙手保持按住...' : '繼續按住...（按 ESC 取消）';
     if (isRunning) return '點擊任意處或按任意鍵停止 · 按 ESC 取消計時';
     if (isInspecting) return '觀察中 — 長按空白鍵或螢幕開始復原（按 ESC 取消）';
+    if (isTabletMode) {
+      if (leftHandDown && !rightHandDown) return '左手已就位，請放上右手';
+      if (rightHandDown && !leftHandDown) return '右手已就位，請放上左手';
+      return effectiveInspection
+        ? '平板雙手模式：輕點開始 15 秒觀察，雙手同時按住左右感應區起錶、雙手拍下停錶'
+        : '平板雙手模式：雙手同時按住左右感應區蓄力，變綠放開計時、雙手拍下停錶';
+    }
     return effectiveInspection
       ? '按空白鍵或點擊開始 15 秒 WCA 觀察（隨時按 ESC 取消）'
       : '長按空白鍵或下方區域蓄力，變綠後放開計時（按 ESC 取消）';
@@ -634,6 +770,19 @@ export const TimerView: React.FC<TimerViewProps> = ({
               </button>
             )}
             <button
+              id="btn-toggle-tablet-stackmat"
+              type="button"
+              className={`icon-chip ${isTabletMode ? 'icon-chip--active' : ''}`}
+              onClick={() => {
+                resetHandPointers();
+                onUpdateSettings({ tabletStackmatMode: !isTabletMode });
+              }}
+              title="模擬 WCA Stackmat 雙手起手／雙手拍停，並保持螢幕恆亮"
+            >
+              <Hand size={14} />
+              <span>雙手平板</span>
+            </button>
+            <button
               id="btn-toggle-preview"
               type="button"
               className={`icon-chip ${settings.showScramblePreview ? 'icon-chip--active' : ''}`}
@@ -670,7 +819,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </p>
       </div>
 
-      {/* Main interactive timer pad with floating csTimer-style corner preview in whitespace */}
+      {/* Main interactive timer pad */}
       <div className="timer-stage">
         <div
           ref={timerPadRef}
@@ -679,6 +828,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
           tabIndex={0}
           aria-label="魔術方塊計時區"
           className={`timer-pad ${isZenFullscreen ? 'timer-pad--running' : ''} ${
+            isTabletMode ? 'timer-pad--stackmat' : ''
+          } ${
             isReady
               ? 'timer-pad--ready'
               : isHolding
@@ -688,19 +839,32 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   : ''
           }`}
           onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={(e) => {
-            if (e.button !== 0 && e.pointerType === 'mouse') return;
-            e.preventDefault();
-            beginHold();
-          }}
-          onPointerUp={(e) => {
-            e.preventDefault();
-            releaseHold();
-          }}
-          onPointerCancel={() => {
-            if (phaseRef.current === 'holding') releaseHold();
-          }}
+          onPointerDown={handlePadPointerDown}
+          onPointerUp={handlePadPointerEnd}
+          onPointerCancel={handlePadPointerEnd}
         >
+          {isTabletMode && !isZenFullscreen && (
+            <div className="stackmat-zones" aria-hidden="true">
+              <div className={`stackmat-hand ${leftHandDown ? 'stackmat-hand--active' : ''}`}>
+                <span className="stackmat-led" />
+                <Hand size={24} className="stackmat-hand__icon stackmat-hand__icon--left" />
+                <span className="stackmat-hand__label">{leftHandDown ? '左手就位' : '左手區'}</span>
+              </div>
+              <div className={`stackmat-hand ${rightHandDown ? 'stackmat-hand--active' : ''}`}>
+                <span className="stackmat-led" />
+                <Hand size={24} className="stackmat-hand__icon" />
+                <span className="stackmat-hand__label">{rightHandDown ? '右手就位' : '右手區'}</span>
+              </div>
+            </div>
+          )}
+
+          {isTabletMode && isZenFullscreen && (
+            <div className="stackmat-zen-leds" aria-hidden="true">
+              <span className={`stackmat-zen-dot ${leftHandDown ? 'stackmat-zen-dot--on' : ''}`} />
+              <span className={`stackmat-zen-dot ${rightHandDown ? 'stackmat-zen-dot--on' : ''}`} />
+            </div>
+          )}
+
           {justHitPb && !isZenFullscreen && !isHolding && !isReady && (
             <span className="pb-badge">NEW PB 個人最佳！</span>
           )}

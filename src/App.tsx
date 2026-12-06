@@ -23,6 +23,7 @@ import {
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
   inspectionVoice: true,
+  tabletStackmatMode: false,
   theme: 'light',
   showScramblePreview: true,
 };
