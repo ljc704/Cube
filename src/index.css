@@ -3356,3 +3356,80 @@ textarea:focus-visible {
   gap: 4px;
   flex-shrink: 0;
 }
+
+/* =====================================================================
+   Clickable KPI Cards, Competition Round Rows & Average Detail Rows
+   ===================================================================== */
+button.kpi-card {
+  text-align: left;
+  font-family: inherit;
+  width: 100%;
+}
+
+button.kpi-card:disabled {
+  cursor: default;
+}
+
+.kpi-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.kpi-card__arrow {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 140ms ease, color 140ms ease;
+}
+
+.kpi-card--clickable {
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.kpi-card--clickable:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
+}
+
+.kpi-card--clickable:hover .kpi-card__arrow {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+button.comp-history-row {
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+
+.comp-history-row--clickable {
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.comp-history-row--clickable:hover {
+  background: var(--bg-subtle);
+  border-color: var(--border-subtle);
+}
+
+.comp-history-row--clickable:hover .kpi-card__arrow {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+.comp-modal-row--clickable {
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 140ms ease;
+}
+
+.comp-modal-row--clickable:hover {
+  background: var(--bg-subtle);
+}

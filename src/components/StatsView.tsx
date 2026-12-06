@@ -1,5 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, FileText, Share2, Timer as TimerIcon, Trash2, Trophy, Upload } from 'lucide-react';
+import {
+  ChevronRight,
+  Download,
+  FileText,
+  Share2,
+  Timer as TimerIcon,
+  Trash2,
+  Trophy,
+  Upload,
+} from 'lucide-react';
+import { ALL_CFOP_ALGORITHMS } from '../data/cfop';
 import type { CompRound, Penalty, ProgressMap, SolveMode, SolveRecord } from '../types/cube';
 import { computeTps, countReconstructionMoves } from '../utils/reconstruction';
 import { generateOverviewShareCard } from '../utils/shareCard';
@@ -10,6 +20,7 @@ import {
   formatTime,
   getEffectiveTime,
 } from '../utils/stats';
+import { AverageDetailModal, type AverageDetailData } from './AverageDetailModal';
 import { ConfirmModal } from './ConfirmModal';
 import { GithubBackupCard } from './GithubBackupCard';
 import { SolveDetailModal } from './SolveDetailModal';
@@ -248,7 +259,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
+  const [avgDetailSpec, setAvgDetailSpec] = useState<{
+    title: string;
+    subtitle?: string;
+    solveIds: string[];
+    fallbackSolves?: SolveRecord[];
+    isCompetition?: boolean;
+  } | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+
+  const cfopLearnedCount = useMemo(
+    () => ALL_CFOP_ALGORITHMS.filter((a) => progress[a.id]?.status === 'learned').length,
+    [progress]
+  );
 
   // Backwards-compatible classification: solves explicitly tagged 'competition'
   // OR legacy solves that belong to a recorded compRound are classified as competition.
@@ -267,13 +290,71 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const activeSolves = statsMode === 'competition' ? competitionSolves : practiceSolves;
   const stats = useMemo(() => computeSessionStats(activeSolves), [activeSolves]);
 
+  const bestSingleSolve = useMemo(() => {
+    if (stats.bestSingle === null) return null;
+    return activeSolves.find((s) => getEffectiveTime(s) === stats.bestSingle) ?? null;
+  }, [activeSolves, stats.bestSingle]);
+
+  const findBestAoNWindow = (listNewestFirst: SolveRecord[], n: number): SolveRecord[] | null => {
+    if (listNewestFirst.length < n) return null;
+    let bestVal = Infinity;
+    let bestWindow: SolveRecord[] | null = null;
+    for (let i = 0; i <= listNewestFirst.length - n; i++) {
+      const slice = listNewestFirst.slice(i, i + n);
+      const val = calculateAoN(slice, n);
+      if (val !== null && val !== undefined && val < bestVal) {
+        bestVal = val;
+        bestWindow = [...slice].reverse(); // Chronological #1..#N
+      }
+    }
+    return bestWindow;
+  };
+
+  const bestCompRound = useMemo(() => {
+    let best: CompRound | null = null;
+    for (const r of compRounds) {
+      if (r.ao5 !== null && Number.isFinite(r.ao5)) {
+        if (!best || (best.ao5 !== null && r.ao5 < best.ao5)) {
+          best = r;
+        }
+      }
+    }
+    return best;
+  }, [compRounds]);
+
   const bestCompRoundAo5 = useMemo(() => {
-    const validAo5s = compRounds
-      .map((r) => r.ao5)
-      .filter((v): v is number => v !== null && Number.isFinite(v));
-    if (validAo5s.length === 0) return stats.bestAo5;
-    return Math.min(...validAo5s);
-  }, [compRounds, stats.bestAo5]);
+    if (bestCompRound && bestCompRound.ao5 !== null) return bestCompRound.ao5;
+    return stats.bestAo5;
+  }, [bestCompRound, stats.bestAo5]);
+
+  const bestPracticeAo5Window = useMemo(
+    () => findBestAoNWindow(practiceSolves, 5),
+    [practiceSolves]
+  );
+  const bestPracticeAo12Window = useMemo(
+    () => findBestAoNWindow(practiceSolves, 12),
+    [practiceSolves]
+  );
+  const bestCompRollingAo5Window = useMemo(
+    () => findBestAoNWindow(competitionSolves, 5),
+    [competitionSolves]
+  );
+
+  const avgDetailData = useMemo<AverageDetailData | null>(() => {
+    if (!avgDetailSpec) return null;
+    const byId = new Map(solves.map((s) => [s.id, s]));
+    const resolved = avgDetailSpec.solveIds
+      .map((id, idx) => byId.get(id) ?? avgDetailSpec.fallbackSolves?.[idx])
+      .filter((s): s is SolveRecord => Boolean(s));
+    if (resolved.length === 0) return null;
+    return {
+      title: avgDetailSpec.title,
+      subtitle: avgDetailSpec.subtitle,
+      solves: resolved,
+      isCompetition: avgDetailSpec.isCompetition,
+      cfopLearned: cfopLearnedCount,
+    };
+  }, [avgDetailSpec, cfopLearnedCount, solves]);
 
   const selectedSolveIdx = useMemo(
     () => (selectedSolveId ? activeSolves.findIndex((s) => s.id === selectedSolveId) : -1),
@@ -302,6 +383,72 @@ export const StatsView: React.FC<StatsViewProps> = ({
   };
 
   const isCompTab = statsMode === 'competition';
+
+  const handleOpenBestAo5 = () => {
+    if (isCompTab) {
+      if (bestCompRound) {
+        setAvgDetailSpec({
+          title: '最佳比賽 Ao5',
+          subtitle: new Date(bestCompRound.completedAt).toLocaleString('zh-TW', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          solveIds: bestCompRound.solves.map((s) => s.id),
+          fallbackSolves: bestCompRound.solves,
+          isCompetition: true,
+        });
+      } else if (bestCompRollingAo5Window) {
+        setAvgDetailSpec({
+          title: '最佳比賽 Ao5',
+          solveIds: bestCompRollingAo5Window.map((s) => s.id),
+          fallbackSolves: bestCompRollingAo5Window,
+          isCompetition: true,
+        });
+      }
+    } else if (bestPracticeAo5Window) {
+      setAvgDetailSpec({
+        title: '最佳自由練習 Ao5',
+        subtitle: new Date(
+          bestPracticeAo5Window[bestPracticeAo5Window.length - 1].createdAt
+        ).toLocaleString('zh-TW', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        solveIds: bestPracticeAo5Window.map((s) => s.id),
+        fallbackSolves: bestPracticeAo5Window,
+        isCompetition: false,
+      });
+    }
+  };
+
+  const handleOpenBestAo12 = () => {
+    if (!bestPracticeAo12Window) return;
+    setAvgDetailSpec({
+      title: '最佳自由練習 Ao12',
+      subtitle: new Date(
+        bestPracticeAo12Window[bestPracticeAo12Window.length - 1].createdAt
+      ).toLocaleString('zh-TW', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      solveIds: bestPracticeAo12Window.map((s) => s.id),
+      fallbackSolves: bestPracticeAo12Window,
+      isCompetition: false,
+    });
+  };
+
+  const canOpenBestAo5 = isCompTab
+    ? Boolean(bestCompRound || bestCompRollingAo5Window)
+    : Boolean(bestPracticeAo5Window);
 
   return (
     <section className="stats-view">
@@ -343,14 +490,35 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {/* KPI grid */}
       <div className="stats-kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-card__label">{isCompTab ? '比賽單次最佳 SB' : '單次最佳 PB'}</span>
+        <button
+          type="button"
+          disabled={!bestSingleSolve}
+          className={`kpi-card ${bestSingleSolve ? 'kpi-card--clickable' : ''}`}
+          onClick={() => {
+            if (bestSingleSolve) setSelectedSolveId(bestSingleSolve.id);
+          }}
+          title={bestSingleSolve ? '點擊檢視此最佳單次的打亂展開圖與詳情' : undefined}
+        >
+          <span className="kpi-card__head">
+            <span className="kpi-card__label">{isCompTab ? '比賽單次最佳 SB' : '單次最佳 PB'}</span>
+            {bestSingleSolve && <ChevronRight size={14} className="kpi-card__arrow" />}
+          </span>
           <strong className="kpi-card__value kpi-card__value--accent">
             {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
           </strong>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-card__label">{isCompTab ? '最佳比賽 Ao5' : '最佳 Ao5'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canOpenBestAo5}
+          className={`kpi-card ${canOpenBestAo5 ? 'kpi-card--clickable' : ''}`}
+          onClick={handleOpenBestAo5}
+          title={canOpenBestAo5 ? '點擊檢視這組 Ao5 的 5 轉成績明細' : undefined}
+        >
+          <span className="kpi-card__head">
+            <span className="kpi-card__label">{isCompTab ? '最佳比賽 Ao5' : '最佳 Ao5'}</span>
+            {canOpenBestAo5 && <ChevronRight size={14} className="kpi-card__arrow" />}
+          </span>
           <strong className="kpi-card__value">
             {(isCompTab ? bestCompRoundAo5 : stats.bestAo5) === undefined
               ? '—'
@@ -361,7 +529,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
               ? `最近一輪：${compRounds[0] ? formatTime(compRounds[0].ao5) : '—'}`
               : `目前：${stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}`}
           </span>
-        </div>
+        </button>
+
         {isCompTab ? (
           <div className="kpi-card">
             <span className="kpi-card__label">完成比賽輪數</span>
@@ -369,16 +538,26 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <span className="kpi-card__sub">共 {competitionSolves.length} 次比賽復原</span>
           </div>
         ) : (
-          <div className="kpi-card">
-            <span className="kpi-card__label">最佳 Ao12</span>
+          <button
+            type="button"
+            disabled={!bestPracticeAo12Window}
+            className={`kpi-card ${bestPracticeAo12Window ? 'kpi-card--clickable' : ''}`}
+            onClick={handleOpenBestAo12}
+            title={bestPracticeAo12Window ? '點擊檢視這組 Ao12 的 12 轉成績明細' : undefined}
+          >
+            <span className="kpi-card__head">
+              <span className="kpi-card__label">最佳 Ao12</span>
+              {bestPracticeAo12Window && <ChevronRight size={14} className="kpi-card__arrow" />}
+            </span>
             <strong className="kpi-card__value">
               {stats.bestAo12 === undefined ? '—' : formatTime(stats.bestAo12)}
             </strong>
             <span className="kpi-card__sub">
               目前：{stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
             </span>
-          </div>
+          </button>
         )}
+
         <div className="kpi-card">
           <span className="kpi-card__label">{isCompTab ? '比賽平均 Mean' : '總平均 Mean'}</span>
           <strong className="kpi-card__value">
@@ -408,30 +587,47 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </div>
           ) : (
             <div className="comp-history-list">
-              {compRounds.map((r, idx) => (
-                <div key={r.id} className="comp-history-row">
-                  <span className="solve-row__num">R{compRounds.length - idx}</span>
-                  <div className="comp-history-row__metrics">
-                    <span>
-                      Ao5 <strong>{formatTime(r.ao5)}</strong>
-                    </span>
-                    <span>
-                      SB <strong className="text-green">{formatTime(r.sb)}</strong>
-                    </span>
-                    <span className="comp-history-row__times">
-                      {r.solves.map((sv) => formatSolveDisplay(sv)).join(' · ')}
-                    </span>
-                  </div>
-                  <span className="solve-row__date">
-                    {new Date(r.completedAt).toLocaleString('zh-TW', {
-                      month: '2-digit',
-                      day: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
-                </div>
-              ))}
+              {compRounds.map((r, idx) => {
+                const roundNum = compRounds.length - idx;
+                const dtLabel = new Date(r.completedAt).toLocaleString('zh-TW', {
+                  month: '2-digit',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    className="comp-history-row comp-history-row--clickable"
+                    onClick={() =>
+                      setAvgDetailSpec({
+                        title: `比賽第 R${roundNum} 輪`,
+                        subtitle: dtLabel,
+                        solveIds: r.solves.map((s) => s.id),
+                        fallbackSolves: r.solves,
+                        isCompetition: true,
+                      })
+                    }
+                    title={`點擊檢視第 R${roundNum} 輪 5 轉詳情`}
+                  >
+                    <span className="solve-row__num">R{roundNum}</span>
+                    <div className="comp-history-row__metrics">
+                      <span>
+                        Ao5 <strong>{formatTime(r.ao5)}</strong>
+                      </span>
+                      <span>
+                        SB <strong className="text-green">{formatTime(r.sb)}</strong>
+                      </span>
+                      <span className="comp-history-row__times">
+                        {r.solves.map((sv) => formatSolveDisplay(sv)).join(' · ')}
+                      </span>
+                    </div>
+                    <span className="solve-row__date">{dtLabel}</span>
+                    <ChevronRight size={14} className="kpi-card__arrow" />
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -643,6 +839,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Average / Competition Round Detail Modal */}
+      <AverageDetailModal
+        data={avgDetailData}
+        onClose={() => setAvgDetailSpec(null)}
+        onSelectSolve={(solveId) => {
+          setAvgDetailSpec(null);
+          setSelectedSolveId(solveId);
+        }}
+        onTogglePenalty={onTogglePenalty}
+      />
 
       {/* Solve Reconstruction Detail Modal */}
       <SolveDetailModal
