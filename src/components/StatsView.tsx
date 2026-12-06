@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, Trash2, Trophy, Upload } from 'lucide-react';
-import type { CompRound, Penalty, ProgressMap, SolveRecord } from '../types/cube';
+import { Download, Flame, Target, Trash2, Trophy, Upload } from 'lucide-react';
+import type { AppSettings, CompRound, Penalty, ProgressMap, SolveRecord } from '../types/cube';
 import {
   calculateAoN,
   computeSessionStats,
@@ -16,6 +16,8 @@ interface StatsViewProps {
   solves: SolveRecord[];
   compRounds: CompRound[];
   progress: ProgressMap;
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   ghConfig: GithubSyncConfig | null;
   ghSyncing: boolean;
   onUpdateGhConfig: (next: GithubSyncConfig | null) => void;
@@ -221,9 +223,184 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
   );
 };
 
+const TARGET_OPTIONS = [10, 12, 15, 20, 25, 30] as const;
+
+function dateKeyLocal(ts: number): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const PracticeHeatmap: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
+  const { cells, streak, todayCount } = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of solves) {
+      const k = dateKeyLocal(s.createdAt);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayKey = dateKeyLocal(today.getTime());
+    const tCount = counts.get(todayKey) ?? 0;
+
+    // Calculate consecutive day streak
+    let st = 0;
+    const cursor = new Date(today);
+    if (tCount === 0) cursor.setDate(cursor.getDate() - 1);
+    while (true) {
+      const k = dateKeyLocal(cursor.getTime());
+      if ((counts.get(k) ?? 0) > 0) {
+        st++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+
+    // Build last 84 days (12 weeks)
+    const list: Array<{ key: string; count: number; level: number }> = [];
+    for (let i = 83; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = dateKeyLocal(d.getTime());
+      const c = counts.get(key) ?? 0;
+      const level = c === 0 ? 0 : c <= 3 ? 1 : c <= 10 ? 2 : c <= 25 ? 3 : 4;
+      list.push({ key, count: c, level });
+    }
+    return { cells: list, streak: st, todayCount: tCount };
+  }, [solves]);
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Flame size={16} /> 練習打卡熱力圖（近 12 週）
+        </h2>
+        <div className="heatmap-summary">
+          <span>
+            連續 <strong>{streak}</strong> 天
+          </span>
+          <span>
+            今日 <strong>{todayCount}</strong> 轉
+          </span>
+        </div>
+      </div>
+
+      <div className="heatmap-grid" role="img" aria-label="近 12 週練習熱力圖">
+        {cells.map((c) => (
+          <span
+            key={c.key}
+            className={`heatmap-cell heatmap-cell--l${c.level}`}
+            title={`${c.key}：${c.count} 次復原`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const TimeDistribution: React.FC<{
+  solves: SolveRecord[];
+  targetSec: number;
+  onChangeTarget: (sec: number) => void;
+}> = ({ solves, targetSec, onChangeTarget }) => {
+  const { buckets, maxCount, hitRate, hitCount, validCount } = useMemo(() => {
+    const valid = solves
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+
+    const defs = [
+      { label: '<10s', min: 0, max: 10000 },
+      { label: '10-15s', min: 10000, max: 15000 },
+      { label: '15-20s', min: 15000, max: 20000 },
+      { label: '20-25s', min: 20000, max: 25000 },
+      { label: '25-30s', min: 25000, max: 30000 },
+      { label: '30s+', min: 30000, max: Infinity },
+    ];
+
+    const bs = defs.map((d) => ({
+      ...d,
+      count: valid.filter((t) => t >= d.min && t < d.max).length,
+    }));
+
+    const mx = Math.max(1, ...bs.map((b) => b.count));
+    const hits = valid.filter((t) => t < targetSec * 1000).length;
+    const rate = valid.length > 0 ? Math.round((hits / valid.length) * 100) : 0;
+
+    return {
+      buckets: bs,
+      maxCount: mx,
+      hitRate: rate,
+      hitCount: hits,
+      validCount: valid.length,
+    };
+  }, [solves, targetSec]);
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Target size={16} /> 秒數區間分布與 Sub-{targetSec} 目標
+        </h2>
+        <div className="sub-target-pills">
+          {TARGET_OPTIONS.map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              className={`sub-pill ${targetSec === sec ? 'sub-pill--active' : ''}`}
+              onClick={() => onChangeTarget(sec)}
+            >
+              Sub-{sec}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {validCount === 0 ? (
+        <p className="gh-history__empty">尚無有效復原紀錄，完成計時後即可檢視各秒數區間分布。</p>
+      ) : (
+        <div className="dist-wrap">
+          <div className="sub-rate-row">
+            <span>
+              Sub-{targetSec} 達標率：<strong>{hitRate}%</strong>（{hitCount} / {validCount} 次）
+            </span>
+            <div className="progress-track" style={{ maxWidth: 220 }}>
+              <div className="progress-fill progress-fill--learned" style={{ width: `${hitRate}%` }} />
+            </div>
+          </div>
+
+          <div className="dist-bars">
+            {buckets.map((b) => {
+              const pct = Math.round((b.count / maxCount) * 100);
+              const isUnderTarget = b.max <= targetSec * 1000;
+              return (
+                <div key={b.label} className="dist-bar-col">
+                  <span className="dist-bar-count">{b.count || ''}</span>
+                  <div className="dist-bar-track">
+                    <div
+                      className={`dist-bar-fill ${isUnderTarget ? 'dist-bar-fill--hit' : ''}`}
+                      style={{ height: `${b.count > 0 ? Math.max(8, pct) : 0}%` }}
+                    />
+                  </div>
+                  <span className="dist-bar-label">{b.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const StatsView: React.FC<StatsViewProps> = ({
   solves,
   compRounds,
+  settings,
+  onUpdateSettings,
   ghConfig,
   ghSyncing,
   onUpdateGhConfig,
@@ -341,6 +518,16 @@ export const StatsView: React.FC<StatsViewProps> = ({
           <span className="panel-card__meta">共 {solves.length} 筆紀錄</span>
         </div>
         <TrendChart solves={solves} />
+      </div>
+
+      {/* Practice Heatmap & Sub-X Distribution */}
+      <div className="analytics-two-col">
+        <PracticeHeatmap solves={solves} />
+        <TimeDistribution
+          solves={solves}
+          targetSec={settings.targetSubSeconds || 20}
+          onChangeTarget={(sec) => onUpdateSettings({ targetSubSeconds: sec })}
+        />
       </div>
 
       {/* History list */}

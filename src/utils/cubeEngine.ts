@@ -260,6 +260,48 @@ export function invertAlgorithm(alg: string): string {
   return parseMoves(alg).reverse().map(invertMove).join(' ');
 }
 
+const MIRROR_BASE: Record<string, { base: string; flipDir: boolean }> = {
+  R: { base: 'L', flipDir: true },
+  L: { base: 'R', flipDir: true },
+  r: { base: 'l', flipDir: true },
+  l: { base: 'r', flipDir: true },
+  Rw: { base: 'Lw', flipDir: true },
+  Lw: { base: 'Rw', flipDir: true },
+  U: { base: 'U', flipDir: true },
+  D: { base: 'D', flipDir: true },
+  F: { base: 'F', flipDir: true },
+  B: { base: 'B', flipDir: true },
+  u: { base: 'u', flipDir: true },
+  d: { base: 'd', flipDir: true },
+  f: { base: 'f', flipDir: true },
+  b: { base: 'b', flipDir: true },
+  Uw: { base: 'Uw', flipDir: true },
+  Dw: { base: 'Dw', flipDir: true },
+  Fw: { base: 'Fw', flipDir: true },
+  Bw: { base: 'Bw', flipDir: true },
+  M: { base: 'M', flipDir: false },
+  E: { base: 'E', flipDir: true },
+  S: { base: 'S', flipDir: true },
+  x: { base: 'x', flipDir: false },
+  y: { base: 'y', flipDir: true },
+  z: { base: 'z', flipDir: true },
+};
+
+export function mirrorAlgorithm(alg: string): string {
+  return parseMoves(alg)
+    .map((move) => {
+      const m = move.match(/^([UDLRFB]w|[UDLRFBudlrfbMESxyz])(2'?|'2|'|2)?$/);
+      if (!m) return move;
+      const spec = MIRROR_BASE[m[1]];
+      if (!spec) return move;
+      const mod = m[2] ?? '';
+      if (mod.includes('2')) return `${spec.base}2`;
+      if (!spec.flipDir) return `${spec.base}${mod}`;
+      return mod === "'" ? spec.base : `${spec.base}'`;
+    })
+    .join(' ');
+}
+
 export function applyMove(state: CubeState, move: string): CubeState {
   const m = move.match(/^([UDLRFB]w|[UDLRFBudlrfbMESxyz])(2'?|'2|'|2)?$/);
   if (!m) return state;

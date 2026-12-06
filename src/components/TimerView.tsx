@@ -443,6 +443,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
         e.preventDefault();
         if (e.repeat) return;
         beginHold();
+        return;
+      }
+
+      // Quick desktop shortcuts when idle
+      if (phaseRef.current === 'idle' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.code === 'KeyN') {
+          e.preventDefault();
+          setScramble(drawNextWcaScramble());
+        } else if (e.code === 'Digit2' && latestSolve) {
+          e.preventDefault();
+          onTogglePenalty(latestSolve.id, latestSolve.penalty === '+2' ? 'none' : '+2');
+        } else if (e.code === 'KeyD' && latestSolve) {
+          e.preventDefault();
+          onTogglePenalty(latestSolve.id, latestSolve.penalty === 'DNF' ? 'none' : 'DNF');
+        }
       }
     };
 
@@ -463,7 +478,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [beginHold, cancelTiming, deleteModalOpen, releaseHold, setPhaseSync, showCompResultModal, stopSolve]);
+  }, [
+    beginHold,
+    cancelTiming,
+    deleteModalOpen,
+    latestSolve,
+    onTogglePenalty,
+    releaseHold,
+    setPhaseSync,
+    showCompResultModal,
+    stopSolve,
+  ]);
 
   const handleStartNewRound = () => {
     setCompSolveIds([]);
@@ -783,6 +808,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
               <span>雙手平板</span>
             </button>
             <button
+              id="btn-toggle-blind"
+              type="button"
+              className={`icon-chip ${settings.hideTimeWhileRunning ? 'icon-chip--active' : ''}`}
+              onClick={() =>
+                onUpdateSettings({ hideTimeWhileRunning: !settings.hideTimeWhileRunning })
+              }
+              title="計時進行中隱藏跳動秒數，停錶後才顯示成績"
+            >
+              <EyeOff size={14} />
+              <span>隱藏秒數</span>
+            </button>
+            <button
               id="btn-toggle-preview"
               type="button"
               className={`icon-chip ${settings.showScramblePreview ? 'icon-chip--active' : ''}`}
@@ -868,8 +905,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
           {justHitPb && !isZenFullscreen && !isHolding && !isReady && (
             <span className="pb-badge">NEW PB 個人最佳！</span>
           )}
-          <div className="timer-digits" id="timer-display">
-            {mainDisplay}
+          <div
+            className={`timer-digits ${
+              isRunning && settings.hideTimeWhileRunning ? 'timer-digits--blind' : ''
+            }`}
+            id="timer-display"
+          >
+            {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
           </div>
           {!isZenFullscreen && (
             <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>

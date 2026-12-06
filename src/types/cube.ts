@@ -17,6 +17,7 @@ export interface AlgorithmProgress {
   status: MasteryStatus;
   customAlgorithm?: string;
   notes?: string;
+  practiceTimes?: number[]; // recent execution times in ms (newest first, max 20)
   updatedAt: number;
 }
 
@@ -47,6 +48,8 @@ export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
   tabletStackmatMode: boolean;
+  hideTimeWhileRunning: boolean;
+  targetSubSeconds: number;
   theme: 'light' | 'dark';
   showScramblePreview: boolean;
 }
