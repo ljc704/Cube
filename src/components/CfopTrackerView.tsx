@@ -8,10 +8,37 @@ import type {
   MasteryStatus,
   ProgressMap,
 } from '../types/cube';
-import { invertAlgorithm } from '../utils/cubeEngine';
+import { invertAlgorithm, parseMoves } from '../utils/cubeEngine';
 import { CubeAnimator } from './CubeAnimator';
 import { CubeDiagram } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
+
+type AufMove = '' | 'U' | "U'" | 'U2';
+const AUF_OPTIONS: AufMove[] = ['', 'U', "U'", 'U2'];
+
+function uQuarterTurns(mv: string): number | null {
+  if (mv === 'U') return 1;
+  if (mv === 'U2' || mv === "U2'" || mv === "U'2") return 2;
+  if (mv === "U'") return 3;
+  return null;
+}
+
+function appendAufToSetup(setup: string, auf: AufMove): string {
+  if (!auf) return setup;
+  const moves = parseMoves(setup);
+  if (moves.length === 0) return auf;
+  const lastQ = uQuarterTurns(moves[moves.length - 1]);
+  const aufQ = uQuarterTurns(auf) ?? 0;
+  if (lastQ !== null) {
+    const merged = (lastQ + aufQ) % 4;
+    moves.pop();
+    if (merged === 1) moves.push('U');
+    else if (merged === 2) moves.push('U2');
+    else if (merged === 3) moves.push("U'");
+    return moves.join(' ');
+  }
+  return [...moves, auf].join(' ');
+}
 
 interface CfopTrackerViewProps {
   progress: ProgressMap;
@@ -69,6 +96,8 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [trainerAlg, setTrainerAlg] = useState<CfopAlgorithm | null>(null);
   const [trainerRevealed, setTrainerRevealed] = useState(false);
+  const [trainerRandomAuf, setTrainerRandomAuf] = useState(true);
+  const [trainerAuf, setTrainerAuf] = useState<AufMove>('');
 
   const getStatus = (id: string): MasteryStatus => progress[id]?.status ?? 'unlearned';
 
@@ -177,6 +206,11 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     if (next) {
       setTrainerAlg(next);
       setTrainerRevealed(false);
+      const nextAuf =
+        next.category !== 'F2L'
+          ? AUF_OPTIONS[Math.floor(Math.random() * AUF_OPTIONS.length)]
+          : '';
+      setTrainerAuf(nextAuf);
     }
   };
 
@@ -218,10 +252,14 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     return progress[trainerAlg.id]?.customAlgorithm || trainerAlg.algorithm;
   }, [progress, trainerAlg]);
 
-  const trainerSetupFormula = useMemo(
-    () => (trainerSolveFormula ? invertAlgorithm(trainerSolveFormula) : ''),
-    [trainerSolveFormula]
-  );
+  const trainerSetupFormula = useMemo(() => {
+    if (!trainerSolveFormula) return '';
+    const baseSetup = invertAlgorithm(trainerSolveFormula);
+    if (!trainerRandomAuf || !trainerAlg || trainerAlg.category === 'F2L') {
+      return baseSetup;
+    }
+    return appendAufToSetup(baseSetup, trainerAuf);
+  }, [trainerAlg, trainerAuf, trainerRandomAuf, trainerSolveFormula]);
 
   return (
     <section className="cfop-view">
@@ -664,14 +702,34 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
                 <label className="modal-label setup-label">
                   設定公式（從已還原的方塊照轉，即可進入此題）
                 </label>
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() => handleCopyAlg('trainer-setup', trainerSetupFormula)}
-                >
-                  {copiedId === 'trainer-setup' ? <Check size={14} /> : <Copy size={14} />}
-                  <span>{copiedId === 'trainer-setup' ? '已複製' : '複製'}</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {trainerAlg.category !== 'F2L' && (
+                    <button
+                      type="button"
+                      className={`icon-chip ${trainerRandomAuf ? 'icon-chip--active' : ''}`}
+                      onClick={() => {
+                        const next = !trainerRandomAuf;
+                        setTrainerRandomAuf(next);
+                        if (next && !trainerAuf) {
+                          setTrainerAuf(
+                            AUF_OPTIONS[Math.floor(Math.random() * AUF_OPTIONS.length)]
+                          );
+                        }
+                      }}
+                      title="在設定公式尾端加上隨機 U / U' / U2 角度"
+                    >
+                      <span>隨機 AUF</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => handleCopyAlg('trainer-setup', trainerSetupFormula)}
+                  >
+                    {copiedId === 'trainer-setup' ? <Check size={14} /> : <Copy size={14} />}
+                    <span>{copiedId === 'trainer-setup' ? '已複製' : '複製'}</span>
+                  </button>
+                </div>
               </div>
               <div className="formula-box formula-box--setup formula-box--lg">
                 {trainerSetupFormula}

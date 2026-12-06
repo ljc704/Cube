@@ -22,6 +22,7 @@ import {
 
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
+  inspectionVoice: true,
   theme: 'light',
   showScramblePreview: true,
 };

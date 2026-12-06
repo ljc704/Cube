@@ -9,9 +9,12 @@ import {
   Timer as TimerIcon,
   Trash2,
   Trophy,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { AppSettings, CompRound, Penalty, SolveRecord } from '../types/cube';
+import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
 import {
   calculateAoN,
@@ -114,6 +117,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
   const inspectionPenaltyRef = useRef<Penalty>('none');
+  const inspectionAlertsRef = useRef<{ s8: boolean; s12: boolean; p2: boolean; dnf: boolean }>({
+    s8: false,
+    s12: false,
+    p2: false,
+    dnf: false,
+  });
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
@@ -209,6 +218,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
       };
     }
 
+    const voiceOn = settings.inspectionVoice ?? true;
+
     if (
       phase === 'inspecting' ||
       (effectiveInspection && (phase === 'holding' || phase === 'ready') && inspectionStartRef.current > 0)
@@ -216,9 +227,30 @@ export const TimerView: React.FC<TimerViewProps> = ({
       const tick = () => {
         const ms = performance.now() - inspectionStartRef.current;
         setInspectionElapsedMs(ms);
-        if (ms >= 17000) inspectionPenaltyRef.current = 'DNF';
-        else if (ms >= 15000) inspectionPenaltyRef.current = '+2';
-        else inspectionPenaltyRef.current = 'none';
+        const alerts = inspectionAlertsRef.current;
+        if (ms >= 8000 && !alerts.s8) {
+          alerts.s8 = true;
+          if (voiceOn) announceInspection('8s');
+        }
+        if (ms >= 12000 && !alerts.s12) {
+          alerts.s12 = true;
+          if (voiceOn) announceInspection('12s');
+        }
+        if (ms >= 17000) {
+          inspectionPenaltyRef.current = 'DNF';
+          if (!alerts.dnf) {
+            alerts.dnf = true;
+            if (voiceOn) announceInspection('dnf');
+          }
+        } else if (ms >= 15000) {
+          inspectionPenaltyRef.current = '+2';
+          if (!alerts.p2) {
+            alerts.p2 = true;
+            if (voiceOn) announceInspection('+2');
+          }
+        } else {
+          inspectionPenaltyRef.current = 'none';
+        }
         rafRef.current = window.requestAnimationFrame(tick);
       };
       rafRef.current = window.requestAnimationFrame(tick);
@@ -226,7 +258,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       };
     }
-  }, [effectiveInspection, phase]);
+  }, [effectiveInspection, phase, settings.inspectionVoice]);
 
   const cancelTiming = useCallback(() => {
     clearTimers();
@@ -281,6 +313,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
     if (effectiveInspection && cur === 'idle') {
       setJustHitPb(false);
+      if (settings.inspectionVoice ?? true) unlockInspectionAudio();
+      inspectionAlertsRef.current = { s8: false, s12: false, p2: false, dnf: false };
       inspectionStartRef.current = performance.now();
       inspectionPenaltyRef.current = 'none';
       setInspectionElapsedMs(0);
@@ -581,6 +615,22 @@ export const TimerView: React.FC<TimerViewProps> = ({
               >
                 <TimerIcon size={14} />
                 <span>15s 觀察</span>
+              </button>
+            )}
+            {effectiveInspection && (
+              <button
+                id="btn-toggle-voice"
+                type="button"
+                className={`icon-chip ${(settings.inspectionVoice ?? true) ? 'icon-chip--active' : ''}`}
+                onClick={() => {
+                  const next = !(settings.inspectionVoice ?? true);
+                  if (next) unlockInspectionAudio();
+                  onUpdateSettings({ inspectionVoice: next });
+                }}
+                title="觀察第 8 秒與第 12 秒發出語音與提示音"
+              >
+                {(settings.inspectionVoice ?? true) ? <Volume2 size={14} /> : <VolumeX size={14} />}
+                <span>8/12s 語音</span>
               </button>
             )}
             <button
