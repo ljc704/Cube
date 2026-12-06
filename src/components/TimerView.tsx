@@ -265,7 +265,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   );
 
   const stats = useMemo(() => computeSessionStats(modeSolves), [modeSolves]);
-  const latestSolve = modeSolves[0] ?? null;
 
   const compSolves = useMemo(() => {
     const byId = new Map(solves.map((s) => [s.id, s]));
@@ -273,6 +272,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
       .map((id) => byId.get(id))
       .filter((s): s is SolveRecord => Boolean(s));
   }, [compSolveIds, solves]);
+
+  const latestSolve =
+    mode === 'competition' ? (compSolves[compSolves.length - 1] ?? null) : (modeSolves[0] ?? null);
 
   const compMetrics = useMemo(() => computeRoundMetrics(compSolves), [compSolves]);
   const compComplete = mode === 'competition' && compSolves.length >= 5;
@@ -534,6 +536,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setCompSolveIds([]);
     setCompRoundSaved(false);
     setShowCompResultModal(false);
+    setSelectedCompSlot(null);
     setElapsedMs(0);
     setJustHitPb(false);
     setScramble(drawNextWcaScramble());
