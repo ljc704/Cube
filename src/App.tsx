@@ -34,6 +34,7 @@ import {
   type GithubSyncConfig,
 } from './utils/githubSync';
 import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
+import { calculateAoN, getEffectiveTime } from './utils/stats';
 
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
@@ -341,8 +342,23 @@ export function App() {
   const handleTogglePenalty = useCallback(
     (id: string, penalty: Penalty) => {
       setSolves((prev) => prev.map((s) => (s.id === id ? { ...s, penalty } : s)));
+      setCompRounds((prev) =>
+        prev.map((round) => {
+          if (!round.solves.some((s) => s.id === id)) return round;
+          const nextSolves = round.solves.map((s) => (s.id === id ? { ...s, penalty } : s));
+          const valid = nextSolves
+            .map((s) => getEffectiveTime(s))
+            .filter((t): t is number => t !== null);
+          const sb = valid.length > 0 ? Math.min(...valid) : null;
+          const ao5 =
+            nextSolves.length === 5
+              ? (calculateAoN([...nextSolves].reverse(), 5) ?? null)
+              : null;
+          return { ...round, solves: nextSolves, ao5, sb };
+        })
+      );
     },
-    [setSolves]
+    [setCompRounds, setSolves]
   );
 
   const handleUpdateSolve = useCallback(

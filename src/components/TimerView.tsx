@@ -127,7 +127,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [copiedScramble, setCopiedScramble] = useState(false);
   const [justHitPb, setJustHitPb] = useState(false);
   const [cancelledNotice, setCancelledNotice] = useState(false);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [selectedCompSlot, setSelectedCompSlot] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
+  const deleteModalOpen = Boolean(deleteTarget);
   const [leftHandDown, setLeftHandDown] = useState(false);
   const [rightHandDown, setRightHandDown] = useState(false);
   const [unlockHolding, setUnlockHolding] = useState(false);
@@ -777,22 +779,99 @@ export const TimerView: React.FC<TimerViewProps> = ({
               const isCurrent = !compComplete && slotIdx === compSolves.length;
               const isTrimmed =
                 compComplete && (slotIdx === compMetrics.bestIdx || slotIdx === compMetrics.worstIdx);
+              const isSelected = Boolean(sv) && selectedCompSlot === slotIdx;
               const valStr = sv ? formatSolveDisplay(sv) : '—';
               return (
-                <div
+                <button
                   key={slotIdx}
-                  className={`comp-slot ${isCurrent ? 'comp-slot--current' : ''} ${
-                    isTrimmed ? 'comp-slot--trimmed' : ''
+                  type="button"
+                  disabled={!sv}
+                  className={`comp-slot ${sv ? 'comp-slot--clickable' : ''} ${
+                    isCurrent ? 'comp-slot--current' : ''
+                  } ${isTrimmed ? 'comp-slot--trimmed' : ''} ${
+                    isSelected ? 'comp-slot--selected' : ''
                   }`}
+                  onClick={() =>
+                    setSelectedCompSlot((prev) => (prev === slotIdx ? null : slotIdx))
+                  }
+                  title={sv ? `點擊修改第 #${slotIdx + 1} 轉狀態（正常 / +2 / DNF / 刪除）` : undefined}
                 >
                   <span className="comp-slot__idx">#{slotIdx + 1}</span>
-                  <strong className="comp-slot__val">
+                  <strong
+                    className={`comp-slot__val ${
+                      sv?.penalty === 'DNF'
+                        ? 'solve-row__time--dnf'
+                        : sv?.penalty === '+2'
+                          ? 'solve-row__time--warn'
+                          : ''
+                    }`}
+                  >
                     {isTrimmed && sv ? `(${valStr})` : valStr}
                   </strong>
-                </div>
+                </button>
               );
             })}
           </div>
+
+          {selectedCompSlot !== null && compSolves[selectedCompSlot] && (() => {
+            const target = compSolves[selectedCompSlot];
+            return (
+              <div className="comp-slot-editor" role="region" aria-label="修改比賽單次狀態">
+                <span className="comp-slot-editor__info">
+                  第 #{selectedCompSlot + 1} 轉 · <strong>{formatSolveDisplay(target)}</strong>
+                </span>
+                <div className="comp-slot-editor__btns">
+                  <button
+                    type="button"
+                    className={`penalty-btn penalty-btn--sm ${
+                      target.penalty === 'none' ? 'penalty-btn--active-info' : ''
+                    }`}
+                    onClick={() => onTogglePenalty(target.id, 'none')}
+                  >
+                    正常
+                  </button>
+                  <button
+                    type="button"
+                    className={`penalty-btn penalty-btn--sm ${
+                      target.penalty === '+2' ? 'penalty-btn--active-warn' : ''
+                    }`}
+                    onClick={() =>
+                      onTogglePenalty(target.id, target.penalty === '+2' ? 'none' : '+2')
+                    }
+                  >
+                    +2
+                  </button>
+                  <button
+                    type="button"
+                    className={`penalty-btn penalty-btn--sm ${
+                      target.penalty === 'DNF' ? 'penalty-btn--active-danger' : ''
+                    }`}
+                    onClick={() =>
+                      onTogglePenalty(target.id, target.penalty === 'DNF' ? 'none' : 'DNF')
+                    }
+                  >
+                    DNF
+                  </button>
+                  <button
+                    type="button"
+                    className="penalty-btn penalty-btn--sm penalty-btn--ghost"
+                    onClick={() => setDeleteTarget(target)}
+                    title="刪除此筆比賽成績"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className="penalty-btn penalty-btn--sm penalty-btn--ghost"
+                    onClick={() => setSelectedCompSlot(null)}
+                    aria-label="關閉編輯列"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="comp-summary">
             <div className="comp-metric">
@@ -1039,7 +1118,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 id="btn-latest-delete"
                 type="button"
                 className="penalty-btn penalty-btn--ghost"
-                onClick={() => setDeleteModalOpen(true)}
+                onClick={() => setDeleteTarget(latestSolve)}
                 title="刪除此筆紀錄"
               >
                 <Trash2 size={15} />
@@ -1088,23 +1167,26 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
       {/* Delete Confirmation Modal */}
       <ConfirmModal
-        open={deleteModalOpen && Boolean(latestSolve)}
+        open={Boolean(deleteTarget)}
         title="確定要刪除這筆成績？"
         description={
-          latestSolve
-            ? `刪除後將無法復原此筆復原成績（${formatSolveDisplay(latestSolve)}）。`
+          deleteTarget
+            ? `刪除後將無法復原此筆復原成績（${formatSolveDisplay(deleteTarget)}）。`
             : ''
         }
-        detail={latestSolve?.scramble}
-        onCancel={() => setDeleteModalOpen(false)}
+        detail={deleteTarget?.scramble}
+        onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {
-          if (latestSolve) {
-            onDeleteSolve(latestSolve.id);
-            setCompSolveIds((prev) => prev.filter((id) => id !== latestSolve.id));
-            setElapsedMs(0);
-            setJustHitPb(false);
+          if (deleteTarget) {
+            onDeleteSolve(deleteTarget.id);
+            setCompSolveIds((prev) => prev.filter((id) => id !== deleteTarget.id));
+            if (latestSolve && deleteTarget.id === latestSolve.id) {
+              setElapsedMs(0);
+              setJustHitPb(false);
+            }
+            setSelectedCompSlot(null);
           }
-          setDeleteModalOpen(false);
+          setDeleteTarget(null);
         }}
       />
 
@@ -1164,12 +1246,44 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     className={`comp-modal-row ${isBest || isWorst ? 'comp-modal-row--trimmed' : ''}`}
                   >
                     <span className="comp-modal-row__idx">#{idx + 1}</span>
-                    <strong className="comp-modal-row__time">
+                    <strong
+                      className={`comp-modal-row__time ${
+                        sv.penalty === 'DNF'
+                          ? 'solve-row__time--dnf'
+                          : sv.penalty === '+2'
+                            ? 'solve-row__time--warn'
+                            : ''
+                      }`}
+                    >
                       {isBest || isWorst ? `(${tStr})` : tStr}
                     </strong>
                     <span className="comp-modal-row__scramble">{sv.scramble}</span>
                     {isBest && <span className="trim-tag trim-tag--best">最速剔除</span>}
                     {isWorst && <span className="trim-tag trim-tag--worst">最慢剔除</span>}
+                    <div className="comp-modal-row__actions">
+                      <button
+                        type="button"
+                        className={`penalty-btn penalty-btn--sm ${
+                          sv.penalty === '+2' ? 'penalty-btn--active-warn' : ''
+                        }`}
+                        onClick={() =>
+                          onTogglePenalty(sv.id, sv.penalty === '+2' ? 'none' : '+2')
+                        }
+                      >
+                        +2
+                      </button>
+                      <button
+                        type="button"
+                        className={`penalty-btn penalty-btn--sm ${
+                          sv.penalty === 'DNF' ? 'penalty-btn--active-danger' : ''
+                        }`}
+                        onClick={() =>
+                          onTogglePenalty(sv.id, sv.penalty === 'DNF' ? 'none' : 'DNF')
+                        }
+                      >
+                        DNF
+                      </button>
+                    </div>
                   </div>
                 );
               })}

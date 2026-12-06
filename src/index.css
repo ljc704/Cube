@@ -3293,3 +3293,66 @@ textarea:focus-visible {
     bottom: 76px;
   }
 }
+
+/* =====================================================================
+   Clickable Competition 5-Slots & Inline Penalty Editor
+   ===================================================================== */
+.comp-slot {
+  font-family: inherit;
+  text-align: center;
+}
+
+.comp-slot--clickable {
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.comp-slot--clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.comp-slot--selected {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.comp-slot:disabled {
+  cursor: default;
+}
+
+.comp-slot-editor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.comp-slot-editor__info {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.comp-slot-editor__info strong {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.comp-slot-editor__btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comp-modal-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
