@@ -37,6 +37,7 @@ export interface GithubSyncConfig {
   username?: string;
   avatarUrl?: string;
   autoSync: boolean;
+  autoRestore?: boolean;
   lastSyncedAt?: number;
 }
 
@@ -128,7 +129,7 @@ export async function uploadBackupToGithub(
   payload: CloudBackupPayload,
   existingGistId?: string,
   source: 'manual' | 'auto' = 'manual'
-): Promise<{ id: string; html_url: string }> {
+): Promise<{ id: string; html_url: string; updatedAt: number }> {
   const prevLogs = existingGistId ? await fetchExistingHistoryLog(token, existingGistId) : [];
   const nextLogs = [buildLogEntry(payload, source), ...prevLogs].slice(0, 30);
 
@@ -152,8 +153,13 @@ export async function uploadBackupToGithub(
       body,
     });
     if (patchRes.ok) {
-      const data = (await patchRes.json()) as { id: string; html_url: string };
-      return { id: data.id, html_url: data.html_url };
+      const data = (await patchRes.json()) as {
+        id: string;
+        html_url: string;
+        updated_at?: string;
+      };
+      const updatedAt = data.updated_at ? Date.parse(data.updated_at) || Date.now() : Date.now();
+      return { id: data.id, html_url: data.html_url, updatedAt };
     }
     if (patchRes.status !== 404) {
       if (patchRes.status === 401) throw new Error('Token 無效或已過期。');
@@ -172,8 +178,13 @@ export async function uploadBackupToGithub(
     if (postRes.status === 403) throw new Error('Token 缺少 gist 權限，請確認已勾選 gist。');
     throw new Error(`建立雲端備份失敗（HTTP ${postRes.status}）`);
   }
-  const created = (await postRes.json()) as { id: string; html_url: string };
-  return { id: created.id, html_url: created.html_url };
+  const created = (await postRes.json()) as {
+    id: string;
+    html_url: string;
+    updated_at?: string;
+  };
+  const updatedAt = created.updated_at ? Date.parse(created.updated_at) || Date.now() : Date.now();
+  return { id: created.id, html_url: created.html_url, updatedAt };
 }
 
 export async function listCloudBackupRevisions(
@@ -204,11 +215,11 @@ export async function listCloudBackupRevisions(
   }));
 }
 
-export async function downloadBackupFromGithub(
+export async function downloadBackupWithMeta(
   token: string,
   gistId: string,
   versionSha?: string
-): Promise<CloudBackupPayload> {
+): Promise<{ payload: CloudBackupPayload; updatedAt: number }> {
   const url = versionSha
     ? `https://api.github.com/gists/${gistId}/${versionSha}`
     : `https://api.github.com/gists/${gistId}`;
@@ -220,6 +231,7 @@ export async function downloadBackupFromGithub(
     throw new Error(`下載雲端備份失敗（HTTP ${res.status}）`);
   }
   const data = (await res.json()) as {
+    updated_at?: string;
     files?: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
   };
   const file = data.files?.[BACKUP_FILENAME];
@@ -236,5 +248,20 @@ export async function downloadBackupFromGithub(
   if (!parsed || (typeof parsed.progress !== 'object' && !Array.isArray(parsed.solves))) {
     throw new Error('雲端備份格式不正確。');
   }
-  return parsed;
+  const gistMs = data.updated_at ? Date.parse(data.updated_at) : NaN;
+  const exportedMs = parsed.exportedAt ? Date.parse(parsed.exportedAt) : NaN;
+  const updatedAt = Math.max(
+    Number.isFinite(gistMs) ? gistMs : 0,
+    Number.isFinite(exportedMs) ? exportedMs : 0
+  );
+  return { payload: parsed, updatedAt: updatedAt || Date.now() };
+}
+
+export async function downloadBackupFromGithub(
+  token: string,
+  gistId: string,
+  versionSha?: string
+): Promise<CloudBackupPayload> {
+  const { payload } = await downloadBackupWithMeta(token, gistId, versionSha);
+  return payload;
 }

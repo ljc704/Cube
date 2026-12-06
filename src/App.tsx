@@ -27,6 +27,8 @@ import type {
   SolveRecord,
 } from './types/cube';
 import {
+  downloadBackupWithMeta,
+  findExistingBackupGist,
   uploadBackupToGithub,
   type CloudBackupPayload,
   type GithubSyncConfig,
@@ -56,6 +58,7 @@ export function App() {
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
   const [ghSyncing, setGhSyncing] = useState(false);
+  const [cloudToast, setCloudToast] = useState<string | null>(null);
   const [timerActive, setTimerActive] = useState(false);
   const [kioskLocked, setKioskLocked] = useState(false);
   const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
@@ -63,6 +66,17 @@ export function App() {
 
   const isFirstRenderRef = useRef(true);
   const skipNextAutoSyncRef = useRef(false);
+  const lastAutoRestoreCheckRef = useRef(0);
+  const ghConfigRef = useRef(ghConfig);
+  const localEmptyRef = useRef(false);
+
+  useEffect(() => {
+    ghConfigRef.current = ghConfig;
+  }, [ghConfig]);
+
+  useEffect(() => {
+    localEmptyRef.current = solves.length === 0 && Object.keys(progress).length === 0;
+  }, [progress, solves.length]);
 
   useEffect(() => {
     return subscribePwaUpdate((hasUpdate) => {
@@ -153,7 +167,7 @@ export function App() {
                 ...prev,
                 gistId: res.id,
                 gistUrl: res.html_url,
-                lastSyncedAt: Date.now(),
+                lastSyncedAt: res.updatedAt,
               }
             : prev
         );
@@ -163,6 +177,69 @@ export function App() {
     },
     [buildPayload, ghConfig?.gistId, ghConfig?.token, setGhConfig]
   );
+
+  // Auto-restore latest cloud backup on startup and when returning to the app
+  useEffect(() => {
+    const checkAndAutoRestore = async (force = false) => {
+      const cfg = ghConfigRef.current;
+      if (!cfg?.token || !(cfg.autoRestore ?? true)) return;
+      const now = Date.now();
+      if (!force && now - lastAutoRestoreCheckRef.current < 30_000) return;
+      lastAutoRestoreCheckRef.current = now;
+
+      setGhSyncing(true);
+      try {
+        let gistId = cfg.gistId;
+        let gistUrl = cfg.gistUrl;
+        if (!gistId) {
+          const found = await findExistingBackupGist(cfg.token);
+          if (!found) return;
+          gistId = found.id;
+          gistUrl = found.html_url;
+        }
+        const { payload, updatedAt } = await downloadBackupWithMeta(cfg.token, gistId);
+        const cloudHasData =
+          (payload.solves?.length ?? 0) > 0 || Object.keys(payload.progress ?? {}).length > 0;
+        const isCloudNewer = updatedAt > (cfg.lastSyncedAt ?? 0) + 2000;
+        const shouldRestore = isCloudNewer || (localEmptyRef.current && cloudHasData);
+
+        if (shouldRestore) {
+          applyPayload(payload);
+          setGhConfig((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  gistId,
+                  gistUrl,
+                  lastSyncedAt: updatedAt,
+                }
+              : prev
+          );
+          const learned = Object.values(payload.progress ?? {}).filter(
+            (p) => p?.status === 'learned'
+          ).length;
+          setCloudToast(
+            `已自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績 · CFOP ${learned}/${ALL_CFOP_ALGORITHMS.length}）`
+          );
+          window.setTimeout(() => setCloudToast(null), 4000);
+        }
+      } catch {
+        // Silent failure offline or on transient network errors
+      } finally {
+        setGhSyncing(false);
+      }
+    };
+
+    checkAndAutoRestore(true);
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        checkAndAutoRestore(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [applyPayload, setGhConfig, ghConfig?.token, ghConfig?.autoRestore]);
 
   // Debounced auto-backup to GitHub Gist when data changes (3s quiet window)
   useEffect(() => {
@@ -440,6 +517,22 @@ export function App() {
           <span>統計與備份</span>
         </button>
       </nav>
+
+      {/* Auto-Restore Cloud Sync Toast */}
+      {cloudToast && !timerActive && (
+        <div className="cloud-toast" role="status" aria-live="polite">
+          <Cloud size={15} />
+          <span>{cloudToast}</span>
+          <button
+            type="button"
+            className="pwa-update-banner__close"
+            onClick={() => setCloudToast(null)}
+            aria-label="關閉通知"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* PWA New Version Update Toast */}
       {pwaUpdateAvailable && !pwaBannerDismissed && !timerActive && (

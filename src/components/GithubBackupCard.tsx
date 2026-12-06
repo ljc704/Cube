@@ -16,7 +16,7 @@ import type {
   GithubSyncConfig,
 } from '../utils/githubSync';
 import {
-  downloadBackupFromGithub,
+  downloadBackupWithMeta,
   findExistingBackupGist,
   listCloudBackupRevisions,
   uploadBackupToGithub,
@@ -94,6 +94,8 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
       const existing = await findExistingBackupGist(cleaned);
 
       if (existing) {
+        const { payload, updatedAt } = await downloadBackupWithMeta(cleaned, existing.id);
+        onApplyPayload(payload);
         onUpdateConfig({
           token: cleaned,
           gistId: existing.id,
@@ -101,10 +103,14 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
           username: user.login,
           avatarUrl: user.avatar_url,
           autoSync: true,
-          lastSyncedAt: Date.now(),
+          autoRestore: true,
+          lastSyncedAt: updatedAt,
         });
         setTokenInput('');
-        showNotice('ok', `已連線 @${user.login}，並載入既有的雲端備份紀錄！`);
+        showNotice(
+          'ok',
+          `已連線 @${user.login}，並自動還原最新雲端備份（${payload.solves?.length ?? 0} 筆成績）！`
+        );
       } else {
         const created = await uploadBackupToGithub(cleaned, onBuildPayload(), undefined, 'manual');
         onUpdateConfig({
@@ -114,7 +120,8 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
           username: user.login,
           avatarUrl: user.avatar_url,
           autoSync: true,
-          lastSyncedAt: Date.now(),
+          autoRestore: true,
+          lastSyncedAt: created.updatedAt,
         });
         setTokenInput('');
         showNotice('ok', `已連線 @${user.login} 並建立私密 GitHub Gist 完成首次雲端備份！`);
@@ -154,13 +161,13 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
         gistId = found.id;
         gistUrl = found.html_url;
       }
-      const payload = await downloadBackupFromGithub(config.token, gistId, targetVer);
+      const { payload, updatedAt } = await downloadBackupWithMeta(config.token, gistId, targetVer);
       onApplyPayload(payload);
       onUpdateConfig({
         ...config,
         gistId,
         gistUrl,
-        lastSyncedAt: Date.now(),
+        lastSyncedAt: updatedAt,
       });
       showNotice(
         'ok',
@@ -276,14 +283,24 @@ export const GithubBackupCard: React.FC<GithubBackupCardProps> = ({
               </div>
             </div>
 
-            <label className="gh-autosync-toggle">
-              <input
-                type="checkbox"
-                checked={config.autoSync}
-                onChange={(e) => onUpdateConfig({ ...config, autoSync: e.target.checked })}
-              />
-              <span>變更時自動備份</span>
-            </label>
+            <div className="gh-toggles-col">
+              <label className="gh-autosync-toggle">
+                <input
+                  type="checkbox"
+                  checked={config.autoSync}
+                  onChange={(e) => onUpdateConfig({ ...config, autoSync: e.target.checked })}
+                />
+                <span>變更時自動備份</span>
+              </label>
+              <label className="gh-autosync-toggle">
+                <input
+                  type="checkbox"
+                  checked={config.autoRestore ?? true}
+                  onChange={(e) => onUpdateConfig({ ...config, autoRestore: e.target.checked })}
+                />
+                <span>開啟時自動還原最新備份</span>
+              </label>
+            </div>
           </div>
 
           <div className="gh-actions">
