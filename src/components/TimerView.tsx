@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Copy,
   Eye,
@@ -820,8 +821,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
               className={compComplete ? 'btn-primary' : 'btn-secondary'}
               onClick={handleStartNewRound}
             >
-              <RotateCcw size={14} />
-              <span>{compComplete ? '下一輪比賽' : '重設本輪'}</span>
+              {compComplete ? (
+                <>
+                  <span>下一輪比賽</span>
+                  <ArrowRight size={14} />
+                </>
+              ) : (
+                <>
+                  <RotateCcw size={14} />
+                  <span>重設本輪</span>
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -1188,8 +1198,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 <span>{copiedCompResult ? '已複製成績' : '複製文字'}</span>
               </button>
               <button type="button" className="btn-primary" onClick={handleStartNewRound}>
-                <RotateCcw size={14} />
                 <span>下一輪</span>
+                <ArrowRight size={14} />
               </button>
             </div>
           </div>
