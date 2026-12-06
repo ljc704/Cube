@@ -1116,7 +1116,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   <h3 className="modal-card__title" style={{ margin: 0 }}>
                     本輪 5 轉比賽結算
                   </h3>
-                  <p className="modal-card__sub">WCA 去頭去尾規則（剔除最快與最慢各 1 次）</p>
                 </div>
               </div>
               <button
