@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Cloud, CloudOff, Grid3X3, Moon, RefreshCw, Sun, Timer } from 'lucide-react';
+import {
+  BarChart3,
+  Cloud,
+  CloudOff,
+  Grid3X3,
+  Moon,
+  RefreshCw,
+  Sparkles,
+  Sun,
+  Timer,
+  X,
+} from 'lucide-react';
 import { CfopTrackerView } from './components/CfopTrackerView';
 import { StatsView } from './components/StatsView';
 import { TimerView } from './components/TimerView';
@@ -19,6 +30,7 @@ import {
   type CloudBackupPayload,
   type GithubSyncConfig,
 } from './utils/githubSync';
+import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
 
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
@@ -44,9 +56,25 @@ export function App() {
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
   const [ghSyncing, setGhSyncing] = useState(false);
   const [timerActive, setTimerActive] = useState(false);
+  const [kioskLocked, setKioskLocked] = useState(false);
+  const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
+  const [pwaBannerDismissed, setPwaBannerDismissed] = useState(false);
 
   const isFirstRenderRef = useRef(true);
   const skipNextAutoSyncRef = useRef(false);
+
+  useEffect(() => {
+    return subscribePwaUpdate((hasUpdate) => {
+      setPwaUpdateAvailable(hasUpdate);
+      if (hasUpdate) setPwaBannerDismissed(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'timer' && kioskLocked) {
+      setKioskLocked(false);
+    }
+  }, [activeTab, kioskLocked]);
 
   // Sync initial history entry and listen to browser/mobile Back & Forward
   useEffect(() => {
@@ -184,6 +212,13 @@ export function App() {
     [setSolves]
   );
 
+  const handleUpdateSolve = useCallback(
+    (id: string, patch: Partial<SolveRecord>) => {
+      setSolves((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+    },
+    [setSolves]
+  );
+
   const handleDeleteSolve = useCallback(
     (id: string) => {
       setSolves((prev) => prev.filter((s) => s.id !== id));
@@ -236,8 +271,10 @@ export function App() {
     [applyPayload]
   );
 
+  const isKioskActive = kioskLocked && activeTab === 'timer';
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isKioskActive ? 'app-shell--kiosk' : ''}`}>
       <header className={`topbar ${timerActive && activeTab === 'timer' ? 'topbar--dimmed' : ''}`}>
         <div className="topbar__inner">
           <div className="brand">
@@ -325,6 +362,8 @@ export function App() {
             solves={solves}
             settings={settings}
             cfopLearned={learnedCount}
+            kioskLocked={kioskLocked}
+            onToggleKiosk={() => setKioskLocked((prev) => !prev)}
             onUpdateSettings={handleUpdateSettings}
             onAddSolve={handleAddSolve}
             onAddCompRound={handleAddCompRound}
@@ -345,6 +384,7 @@ export function App() {
             onApplyPayload={applyPayload}
             onSyncNow={handleSyncNow}
             onTogglePenalty={handleTogglePenalty}
+            onUpdateSolve={handleUpdateSolve}
             onDeleteSolve={handleDeleteSolve}
             onClearSolves={handleClearSolves}
             onExportData={handleExportData}
@@ -383,6 +423,33 @@ export function App() {
           <span>統計與備份</span>
         </button>
       </nav>
+
+      {/* PWA New Version Update Toast */}
+      {pwaUpdateAvailable && !pwaBannerDismissed && !timerActive && (
+        <div className="pwa-update-banner" role="status" aria-live="polite">
+          <div className="pwa-update-banner__info">
+            <Sparkles size={15} />
+            <span>CubeFlow 有新版本可用</span>
+          </div>
+          <div className="pwa-update-banner__actions">
+            <button
+              type="button"
+              className="pwa-update-banner__btn"
+              onClick={applyPwaUpdate}
+            >
+              立即更新
+            </button>
+            <button
+              type="button"
+              className="pwa-update-banner__close"
+              onClick={() => setPwaBannerDismissed(true)}
+              aria-label="關閉更新提示"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

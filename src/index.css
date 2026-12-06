@@ -2843,3 +2843,397 @@ textarea:focus-visible {
     justify-content: flex-end;
   }
 }
+
+/* =====================================================================
+   Feature #4: 3D Animator A-B Segment Loop
+   ===================================================================== */
+.anim-btn--active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.animator-ab-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.animator-ab-bar__text {
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.animator-ab-bar__close {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.animator-ab-bar__close:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.move-token {
+  position: relative;
+}
+
+.move-token--ab {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+  color: var(--text-primary);
+}
+
+.move-token--ab.move-token--current {
+  background: var(--accent);
+  color: #fff;
+}
+
+.move-token__pin {
+  display: inline-block;
+  margin-right: 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.move-token--current .move-token__pin {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* =====================================================================
+   Feature #16: Solve Reconstruction Modal & Row Badge
+   ===================================================================== */
+.solve-row__main--clickable {
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  transition: background 0.15s ease;
+}
+
+.solve-row__main--clickable:hover {
+  background: var(--bg-subtle);
+}
+
+.recon-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.penalty-btn--active-info {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.recon-modal__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recon-scramble-panel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.recon-scramble-panel__text {
+  min-width: 0;
+}
+
+.recon-scramble-code {
+  margin: 6px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.recon-scramble-panel__net {
+  display: flex;
+  justify-content: center;
+}
+
+.recon-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recon-section-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.recon-section-label code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+}
+
+.recon-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.recon-metric-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.recon-metric-pill strong {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  color: var(--text-primary);
+}
+
+.recon-metric-pill--accent strong {
+  color: var(--accent);
+}
+
+.recon-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recon-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 140px;
+}
+
+.recon-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+@media (max-width: 640px) {
+  .recon-scramble-panel {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+   Feature #19: Competition Kiosk Focus Lock Mode
+   ===================================================================== */
+.app-shell--kiosk .topbar,
+.app-shell--kiosk .mobile-nav {
+  display: none !important;
+}
+
+.app-shell--kiosk .main-content {
+  padding-top: 12px;
+  padding-bottom: 16px;
+}
+
+.timer-view--kiosk .mode-bar,
+.timer-view--kiosk .scramble-card__header,
+.timer-view--kiosk .latest-actions {
+  display: none !important;
+}
+
+.timer-view--kiosk .scramble-card {
+  padding: 10px 16px;
+}
+
+.kiosk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.kiosk-bar__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.kiosk-unlock-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.kiosk-unlock-pill > svg,
+.kiosk-unlock-pill > span:not(.kiosk-unlock-pill__fill) {
+  position: relative;
+  z-index: 1;
+}
+
+.kiosk-unlock-pill__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.12s ease-out;
+  z-index: 0;
+}
+
+.kiosk-unlock-pill--holding {
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.kiosk-unlock-pill--holding .kiosk-unlock-pill__fill {
+  transform: scaleX(1);
+  transition: transform 0.65s linear;
+}
+
+/* =====================================================================
+   Feature #20: PWA Update Available Toast Banner
+   ===================================================================== */
+.pwa-update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--text-primary);
+  color: var(--bg-card);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+  max-width: calc(100vw - 24px);
+}
+
+.pwa-update-banner__info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pwa-update-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pwa-update-banner__btn {
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pwa-update-banner__btn:hover {
+  filter: brightness(1.08);
+}
+
+.pwa-update-banner__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+}
+
+.pwa-update-banner__close:hover {
+  opacity: 1;
+}
+
+@media (max-width: 768px) {
+  .pwa-update-banner {
+    bottom: 76px;
+  }
+}

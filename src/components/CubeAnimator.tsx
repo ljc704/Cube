@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Compass, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { Compass, Pause, Play, Repeat, RotateCcw, SkipBack, SkipForward, X } from 'lucide-react';
 import {
   applyMove,
   CFOP_COLORS,
@@ -7,6 +7,9 @@ import {
   parseMoves,
   type CubeState,
 } from '../utils/cubeEngine';
+
+type SpeedOption = 0.5 | 0.75 | 1 | 1.5 | 2;
+const SPEED_STEPS: SpeedOption[] = [0.5, 0.75, 1, 1.5, 2];
 
 interface CubeAnimatorProps {
   algorithm: string;
@@ -346,9 +349,14 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
 
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [speed, setSpeed] = useState<SpeedOption>(1);
+  const [abMode, setAbMode] = useState(false);
+  const [loopStart, setLoopStart] = useState<number | null>(null);
+  const [loopEnd, setLoopEnd] = useState<number | null>(null);
   const [yaw, setYaw] = useState(DEFAULT_YAW);
   const [pitch, setPitch] = useState(DEFAULT_PITCH);
+
+  const hasValidLoop = abMode && loopStart !== null && loopEnd !== null;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ active: boolean; x: number; y: number; yaw: number; pitch: number }>({
@@ -377,10 +385,11 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
   });
 
   const playingRef = useRef(false);
-  const speedRef = useRef<0.5 | 1 | 1.5>(1);
+  const speedRef = useRef<SpeedOption>(1);
   const stepRef = useRef(0);
   const yawRef = useRef(DEFAULT_YAW);
   const pitchRef = useRef(DEFAULT_PITCH);
+  const loopRangeRef = useRef<{ start: number; end: number } | null>(null);
 
   useEffect(() => {
     playingRef.current = playing;
@@ -395,12 +404,21 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
     yawRef.current = yaw;
     pitchRef.current = pitch;
   }, [yaw, pitch]);
+  useEffect(() => {
+    loopRangeRef.current =
+      hasValidLoop && loopStart !== null && loopEnd !== null
+        ? { start: loopStart, end: loopEnd }
+        : null;
+  }, [hasValidLoop, loopStart, loopEnd]);
 
   // Reset when algorithm changes
   useEffect(() => {
     animRef.current.active = false;
     setStep(0);
     setPlaying(false);
+    setAbMode(false);
+    setLoopStart(null);
+    setLoopEnd(null);
   }, [algorithm]);
 
   const startMoveTransition = useCallback(
@@ -429,10 +447,41 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
     [moves]
   );
 
-  // Trigger next move automatically when playing
+  // Trigger next move automatically when playing (supports A–B segment looping)
   useEffect(() => {
     if (!playing) return;
     if (animRef.current.active) return;
+
+    const range = loopRangeRef.current;
+    if (range) {
+      if (step < range.start) {
+        setStep(range.start);
+        return;
+      }
+      if (step >= range.end + 1) {
+        const restartDelay = Math.max(240, Math.round(460 / speed));
+        const id = window.setTimeout(() => {
+          if (playingRef.current && !animRef.current.active && loopRangeRef.current) {
+            setStep(loopRangeRef.current.start);
+          }
+        }, restartDelay);
+        return () => window.clearTimeout(id);
+      }
+      const pauseMs = step === range.start ? 120 : Math.round(140 / speed);
+      const id = window.setTimeout(() => {
+        const activeRange = loopRangeRef.current;
+        if (
+          playingRef.current &&
+          !animRef.current.active &&
+          activeRange &&
+          stepRef.current <= activeRange.end
+        ) {
+          startMoveTransition(stepRef.current, stepRef.current + 1);
+        }
+      }, pauseMs);
+      return () => window.clearTimeout(id);
+    }
+
     if (step >= moves.length) {
       setPlaying(false);
       return;
@@ -444,7 +493,7 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
       }
     }, pauseMs);
     return () => window.clearTimeout(id);
-  }, [playing, step, moves.length, speed, startMoveTransition]);
+  }, [playing, step, moves.length, speed, hasValidLoop, loopStart, loopEnd, startMoveTransition]);
 
   // 60fps Canvas render loop
   useEffect(() => {
@@ -471,7 +520,7 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
             if (rawT >= 1) {
               a.active = false;
               setStep(a.targetStep);
-              if (a.targetStep >= moves.length) {
+              if (!loopRangeRef.current && a.targetStep >= moves.length) {
                 setPlaying(false);
               }
             }
@@ -494,7 +543,12 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
     if (playing) {
       setPlaying(false);
     } else {
-      if (step >= moves.length) {
+      if (hasValidLoop && loopStart !== null && loopEnd !== null) {
+        if (step < loopStart || step > loopEnd) {
+          animRef.current.active = false;
+          setStep(loopStart);
+        }
+      } else if (step >= moves.length) {
         animRef.current.active = false;
         setStep(0);
       }
@@ -512,6 +566,50 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
     setPlaying(false);
     if (animRef.current.active || step <= 0) return;
     startMoveTransition(step, step - 1);
+  };
+
+  const handleCycleSpeed = () => {
+    setSpeed((sp) => {
+      const idx = SPEED_STEPS.indexOf(sp);
+      return SPEED_STEPS[(idx + 1) % SPEED_STEPS.length];
+    });
+  };
+
+  const handleToggleAbMode = () => {
+    if (abMode) {
+      setAbMode(false);
+      setLoopStart(null);
+      setLoopEnd(null);
+      setPlaying(false);
+    } else {
+      setPlaying(false);
+      animRef.current.active = false;
+      setAbMode(true);
+      setLoopStart(null);
+      setLoopEnd(null);
+    }
+  };
+
+  const handleTokenClick = (i: number) => {
+    animRef.current.active = false;
+    if (abMode) {
+      if (loopStart === null || loopEnd !== null) {
+        setPlaying(false);
+        setLoopStart(i);
+        setLoopEnd(null);
+        setStep(i);
+      } else {
+        const a = Math.min(loopStart, i);
+        const b = Math.max(loopStart, i);
+        setLoopStart(a);
+        setLoopEnd(b);
+        setStep(a);
+        setPlaying(true);
+      }
+      return;
+    }
+    setPlaying(false);
+    setStep(i + 1);
   };
 
   const currentMoveStr = step > 0 ? moves[step - 1] : null;
@@ -581,9 +679,9 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
               onClick={() => {
                 setPlaying(false);
                 animRef.current.active = false;
-                setStep(0);
+                setStep(hasValidLoop && loopStart !== null ? loopStart : 0);
               }}
-              title="回到起始"
+              title={hasValidLoop ? '回到 A 點' : '回到起始'}
               aria-label="回到起始"
             >
               <RotateCcw size={14} />
@@ -605,7 +703,7 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
               title={playing ? '暫停' : '播放 3D 動畫'}
             >
               {playing ? <Pause size={14} /> : <Play size={14} />}
-              <span>{playing ? '暫停' : step >= moves.length ? '重播' : '播放'}</span>
+              <span>{playing ? '暫停' : step >= moves.length && !hasValidLoop ? '重播' : '播放'}</span>
             </button>
             <button
               type="button"
@@ -620,33 +718,71 @@ export const CubeAnimator: React.FC<CubeAnimatorProps> = ({ algorithm, size = 21
             <button
               type="button"
               className="anim-btn anim-btn--speed"
-              onClick={() => setSpeed((sp) => (sp === 1 ? 1.5 : sp === 1.5 ? 0.5 : 1))}
-              title="切換播放速度"
+              onClick={handleCycleSpeed}
+              title="切換播放速度（0.5x～2x）"
             >
               {speed}x
+            </button>
+            <button
+              type="button"
+              className={`anim-btn ${abMode ? 'anim-btn--active' : ''}`}
+              onClick={handleToggleAbMode}
+              title="A–B 片段循環：點選起點與終點步驟反覆慢動作重播"
+            >
+              <Repeat size={13} />
+              <span>A–B</span>
             </button>
           </div>
         </div>
       </div>
+
+      {/* A–B segment loop status bar */}
+      {abMode && (
+        <div className="animator-ab-bar">
+          <span className="animator-ab-bar__text">
+            {loopStart === null
+              ? '請點選下方步驟作為起點 (A)'
+              : loopEnd === null
+                ? `已選起點 A（第 ${loopStart + 1} 步），請點選結束步驟 (B)`
+                : `A–B 循環：第 ${loopStart + 1}–${loopEnd + 1} 步（共 ${loopEnd - loopStart + 1} 步）· 點步驟可重選`}
+          </span>
+          <button
+            type="button"
+            className="animator-ab-bar__close"
+            onClick={handleToggleAbMode}
+            title="關閉 A–B 循環"
+          >
+            <X size={13} />
+            <span>結束循環</span>
+          </button>
+        </div>
+      )}
 
       {/* Clickable move token strip */}
       <div className="move-tokens" aria-label="公式步驟列表">
         {moves.map((mv, i) => {
           const isCurrent = step === i + 1;
           const isDone = step > i + 1;
+          const isLoopA = abMode && loopStart === i;
+          const isLoopB = abMode && loopEnd === i;
+          const isInLoop =
+            hasValidLoop && loopStart !== null && loopEnd !== null && i >= loopStart && i <= loopEnd;
           return (
             <button
               key={`${mv}-${i}`}
               type="button"
               className={`move-token ${
                 isCurrent ? 'move-token--current' : isDone ? 'move-token--done' : ''
-              }`}
-              onClick={() => {
-                setPlaying(false);
-                animRef.current.active = false;
-                setStep(i + 1);
-              }}
+              } ${isInLoop || isLoopA ? 'move-token--ab' : ''}`}
+              onClick={() => handleTokenClick(i)}
             >
+              {isLoopA && isLoopB ? (
+                <span className="move-token__pin">A·B</span>
+              ) : isLoopA ? (
+                <span className="move-token__pin">A</span>
+              ) : isLoopB ? (
+                <span className="move-token__pin">B</span>
+              ) : null}
               {mv}
             </button>
           );

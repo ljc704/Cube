@@ -31,6 +31,7 @@ export interface SolveRecord {
   scramble: string;
   createdAt: number;
   note?: string;
+  reconstruction?: string;
 }
 
 export interface CompRound {

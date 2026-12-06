@@ -5,12 +5,14 @@ import {
   Eye,
   EyeOff,
   Hand,
+  Lock,
   RefreshCw,
   RotateCcw,
   Share2,
   Timer as TimerIcon,
   Trash2,
   Trophy,
+  Unlock,
   Volume2,
   VolumeX,
   X,
@@ -37,6 +39,8 @@ interface TimerViewProps {
   solves: SolveRecord[];
   settings: AppSettings;
   cfopLearned: number;
+  kioskLocked: boolean;
+  onToggleKiosk: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAddSolve: (solve: SolveRecord) => void;
   onAddCompRound: (round: CompRound) => void;
@@ -95,6 +99,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
   solves,
   settings,
   cfopLearned,
+  kioskLocked,
+  onToggleKiosk,
   onUpdateSettings,
   onAddSolve,
   onAddCompRound,
@@ -118,9 +124,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [leftHandDown, setLeftHandDown] = useState(false);
   const [rightHandDown, setRightHandDown] = useState(false);
+  const [unlockHolding, setUnlockHolding] = useState(false);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
+  const unlockTimeoutRef = useRef<number | null>(null);
   const leftPointersRef = useRef<Set<number>>(new Set());
   const rightPointersRef = useRef<Set<number>>(new Set());
   const pointerSideRef = useRef<Map<number, 'left' | 'right'>>(new Map());
@@ -139,9 +147,40 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   const isTabletMode = Boolean(settings.tabletStackmatMode);
 
-  // Keep screen awake on tablets when Stackmat mode is enabled or while inspecting/running
+  const cancelUnlockHold = useCallback(() => {
+    if (unlockTimeoutRef.current !== null) {
+      window.clearTimeout(unlockTimeoutRef.current);
+      unlockTimeoutRef.current = null;
+    }
+    setUnlockHolding(false);
+  }, []);
+
+  const startUnlockHold = useCallback(
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      cancelUnlockHold();
+      setUnlockHolding(true);
+      unlockTimeoutRef.current = window.setTimeout(() => {
+        unlockTimeoutRef.current = null;
+        setUnlockHolding(false);
+        onToggleKiosk();
+      }, 650);
+    },
+    [cancelUnlockHold, onToggleKiosk]
+  );
+
   useEffect(() => {
-    const shouldWake = isTabletMode || phase === 'running' || phase === 'inspecting';
+    return () => {
+      if (unlockTimeoutRef.current !== null) {
+        window.clearTimeout(unlockTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Keep screen awake on tablets when Stackmat / Kiosk mode is enabled or while inspecting/running
+  useEffect(() => {
+    const shouldWake = isTabletMode || kioskLocked || phase === 'running' || phase === 'inspecting';
     if (!shouldWake || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
 
     let lock: WakeLockSentinel | null = null;
@@ -171,7 +210,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         lock.release().catch(() => {});
       }
     };
-  }, [isTabletMode, phase]);
+  }, [isTabletMode, kioskLocked, phase]);
 
   // Suppress mobile/tablet long-press context menu (Back/Reload/Share) & text selection on timer pad
   useEffect(() => {
@@ -633,7 +672,36 @@ export const TimerView: React.FC<TimerViewProps> = ({
   })();
 
   return (
-    <section className={`timer-view ${isZenFullscreen ? 'timer-view--focus' : ''}`}>
+    <section
+      className={`timer-view ${isZenFullscreen ? 'timer-view--focus' : ''} ${
+        kioskLocked ? 'timer-view--kiosk' : ''
+      }`}
+    >
+      {/* Floating hold-to-unlock pill in Kiosk Focus Lock mode */}
+      {kioskLocked && !isZenFullscreen && (
+        <div className="kiosk-bar">
+          <span className="kiosk-bar__badge">
+            <Lock size={13} />
+            <span>賽場防誤觸鎖定中</span>
+          </span>
+          <button
+            id="btn-kiosk-unlock"
+            type="button"
+            className={`kiosk-unlock-pill ${unlockHolding ? 'kiosk-unlock-pill--holding' : ''}`}
+            onPointerDown={startUnlockHold}
+            onPointerUp={cancelUnlockHold}
+            onPointerLeave={cancelUnlockHold}
+            onPointerCancel={cancelUnlockHold}
+            onContextMenu={(e) => e.preventDefault()}
+            title="按住 0.65 秒解鎖專注模式"
+          >
+            <span className="kiosk-unlock-pill__fill" aria-hidden="true" />
+            <Unlock size={13} />
+            <span>{unlockHolding ? '保持按住解鎖...' : '長按解鎖'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Mode Switcher */}
       <div className="mode-bar">
         <div className="mode-switch" role="tablist" aria-label="計時模式">
@@ -797,6 +865,16 @@ export const TimerView: React.FC<TimerViewProps> = ({
             >
               <EyeOff size={14} />
               <span>隱藏秒數</span>
+            </button>
+            <button
+              id="btn-toggle-kiosk"
+              type="button"
+              className={`icon-chip ${kioskLocked ? 'icon-chip--active' : ''}`}
+              onClick={onToggleKiosk}
+              title="賽場防誤觸專注鎖：隱藏導覽列與設定鈕，只保留純粹計時區"
+            >
+              <Lock size={14} />
+              <span>專注鎖</span>
             </button>
             <button
               id="btn-toggle-preview"

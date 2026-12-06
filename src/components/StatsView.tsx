@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, Share2, Trash2, Trophy, Upload } from 'lucide-react';
+import { Download, FileText, Share2, Trash2, Trophy, Upload } from 'lucide-react';
 import type { CompRound, Penalty, ProgressMap, SolveRecord } from '../types/cube';
+import { computeTps, countReconstructionMoves } from '../utils/reconstruction';
 import { generateOverviewShareCard } from '../utils/shareCard';
 import {
   calculateAoN,
@@ -11,6 +12,7 @@ import {
 } from '../utils/stats';
 import { ConfirmModal } from './ConfirmModal';
 import { GithubBackupCard } from './GithubBackupCard';
+import { SolveDetailModal } from './SolveDetailModal';
 import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
 
 interface StatsViewProps {
@@ -24,6 +26,7 @@ interface StatsViewProps {
   onApplyPayload: (payload: CloudBackupPayload) => void;
   onSyncNow: (source?: 'manual' | 'auto') => Promise<void>;
   onTogglePenalty: (id: string, penalty: Penalty) => void;
+  onUpdateSolve: (id: string, patch: Partial<SolveRecord>) => void;
   onDeleteSolve: (id: string) => void;
   onClearSolves: () => void;
   onExportData: () => void;
@@ -233,6 +236,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onApplyPayload,
   onSyncNow,
   onTogglePenalty,
+  onUpdateSolve,
   onDeleteSolve,
   onClearSolves,
   onExportData,
@@ -243,7 +247,20 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
+  const [selectedSolveId, setSelectedSolveId] = useState<string | null>(null);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
+
+  const selectedSolveIdx = useMemo(
+    () => (selectedSolveId ? solves.findIndex((s) => s.id === selectedSolveId) : -1),
+    [selectedSolveId, solves]
+  );
+  const selectedSolve = selectedSolveIdx >= 0 ? solves[selectedSolveIdx] : null;
+  const selectedSolveNumber = selectedSolveIdx >= 0 ? solves.length - selectedSolveIdx : 0;
+  const selectedSolveIsPb = useMemo(() => {
+    if (!selectedSolve || stats.bestSingle === null) return false;
+    const eff = getEffectiveTime(selectedSolve);
+    return eff !== null && eff === stats.bestSingle;
+  }, [selectedSolve, stats.bestSingle]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -388,12 +405,28 @@ export const StatsView: React.FC<StatsViewProps> = ({
               const solveNumber = solves.length - idx;
               const eff = getEffectiveTime(solve);
               const isPb = eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
+              const reconMoves = solve.reconstruction
+                ? countReconstructionMoves(solve.reconstruction)
+                : 0;
+              const reconTps = reconMoves > 0 ? computeTps(reconMoves, eff) : null;
 
               return (
                 <div key={solve.id} className="solve-row">
                   <span className="solve-row__num">#{solveNumber}</span>
 
-                  <div className="solve-row__main">
+                  <div
+                    className="solve-row__main solve-row__main--clickable"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedSolveId(solve.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedSolveId(solve.id);
+                      }
+                    }}
+                    title="點擊檢視打亂圖與解法重建筆記"
+                  >
                     <div className="solve-row__time-line">
                       <strong
                         className={`solve-row__time ${
@@ -407,6 +440,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                         {formatSolveDisplay(solve)}
                       </strong>
                       {isPb && <span className="pb-chip">PB</span>}
+                      {solve.reconstruction && (
+                        <span className="recon-chip">
+                          重建
+                          {reconMoves > 0
+                            ? ` · ${reconMoves}步${reconTps !== null ? ` · ${reconTps.toFixed(2)} TPS` : ''}`
+                            : ''}
+                        </span>
+                      )}
                       <span className="solve-row__date">
                         {new Date(solve.createdAt).toLocaleString('zh-TW', {
                           month: '2-digit',
@@ -420,6 +461,16 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   </div>
 
                   <div className="solve-row__actions">
+                    <button
+                      type="button"
+                      className={`penalty-btn penalty-btn--sm ${
+                        solve.reconstruction ? 'penalty-btn--active-info' : 'penalty-btn--ghost'
+                      }`}
+                      onClick={() => setSelectedSolveId(solve.id)}
+                      title="打亂展開圖與解法重建筆記"
+                    >
+                      <FileText size={14} />
+                    </button>
                     <button
                       type="button"
                       className={`penalty-btn penalty-btn--sm ${
@@ -500,6 +551,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
           />
         </div>
       </div>
+
+      {/* Solve Reconstruction Detail Modal */}
+      <SolveDetailModal
+        solve={selectedSolve}
+        solveNumber={selectedSolveNumber}
+        isPb={selectedSolveIsPb}
+        onClose={() => setSelectedSolveId(null)}
+        onSaveReconstruction={(id, reconstruction) =>
+          onUpdateSolve(id, { reconstruction: reconstruction || undefined })
+        }
+        onTogglePenalty={onTogglePenalty}
+      />
 
       {/* Delete single solve modal */}
       <ConfirmModal

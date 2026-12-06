@@ -2,14 +2,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
+import { initPwaUpdater } from './utils/pwaUpdate';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Ignore service worker registration errors
-    });
-  });
-}
+initPwaUpdater();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
