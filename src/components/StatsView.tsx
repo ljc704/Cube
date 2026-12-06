@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Download, Trash2, Trophy, Upload } from 'lucide-react';
+import { Download, Share2, Trash2, Trophy, Upload } from 'lucide-react';
 import type { CompRound, Penalty, ProgressMap, SolveRecord } from '../types/cube';
+import { generateOverviewShareCard } from '../utils/shareCard';
 import {
   calculateAoN,
   computeSessionStats,
@@ -224,6 +225,7 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
 export const StatsView: React.FC<StatsViewProps> = ({
   solves,
   compRounds,
+  progress,
   ghConfig,
   ghSyncing,
   onUpdateGhConfig,
@@ -338,7 +340,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
       <div className="panel-card">
         <div className="panel-card__header">
           <h2 className="panel-card__title">成績進步曲線</h2>
-          <span className="panel-card__meta">共 {solves.length} 筆紀錄</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="panel-card__meta">共 {solves.length} 筆紀錄</span>
+            <button
+              id="btn-share-stats-card"
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+              onClick={() => {
+                generateOverviewShareCard({ solves, progress }).catch(() => {});
+              }}
+            >
+              <Share2 size={14} />
+              <span>產生戰績分享圖</span>
+            </button>
+          </div>
         </div>
         <TrendChart solves={solves} />
       </div>

@@ -324,6 +324,7 @@ export function App() {
           <TimerView
             solves={solves}
             settings={settings}
+            cfopLearned={learnedCount}
             onUpdateSettings={handleUpdateSettings}
             onAddSolve={handleAddSolve}
             onAddCompRound={handleAddCompRound}

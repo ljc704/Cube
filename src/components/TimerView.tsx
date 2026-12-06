@@ -7,6 +7,7 @@ import {
   Hand,
   RefreshCw,
   RotateCcw,
+  Share2,
   Timer as TimerIcon,
   Trash2,
   Trophy,
@@ -17,6 +18,7 @@ import {
 import type { AppSettings, CompRound, Penalty, SolveRecord } from '../types/cube';
 import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
+import { generateCompShareCard } from '../utils/shareCard';
 import {
   calculateAoN,
   computeSessionStats,
@@ -34,6 +36,7 @@ type TimerMode = 'practice' | 'competition';
 interface TimerViewProps {
   solves: SolveRecord[];
   settings: AppSettings;
+  cfopLearned: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAddSolve: (solve: SolveRecord) => void;
   onAddCompRound: (round: CompRound) => void;
@@ -91,6 +94,7 @@ function computeRoundMetrics(roundSolves: SolveRecord[]) {
 export const TimerView: React.FC<TimerViewProps> = ({
   solves,
   settings,
+  cfopLearned,
   onUpdateSettings,
   onAddSolve,
   onAddCompRound,
@@ -1066,20 +1070,30 @@ export const TimerView: React.FC<TimerViewProps> = ({
             </div>
 
             <div className="modal-card__footer">
-              <button type="button" className="btn-secondary" onClick={handleCopyCompResult}>
-                {copiedCompResult ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedCompResult ? '已複製成績' : '複製成績'}</span>
-              </button>
               <button
                 type="button"
                 className="btn-secondary"
-                onClick={() => setShowCompResultModal(false)}
+                onClick={() => {
+                  generateCompShareCard({
+                    ao5: compMetrics.ao5 ?? null,
+                    sb: compMetrics.sb,
+                    solves: compSolves,
+                    bestIdx: compMetrics.bestIdx,
+                    worstIdx: compMetrics.worstIdx,
+                    cfopLearned,
+                  }).catch(() => {});
+                }}
               >
-                關閉
+                <Share2 size={14} />
+                <span>產生戰績圖</span>
+              </button>
+              <button type="button" className="btn-secondary" onClick={handleCopyCompResult}>
+                {copiedCompResult ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copiedCompResult ? '已複製成績' : '複製文字'}</span>
               </button>
               <button type="button" className="btn-primary" onClick={handleStartNewRound}>
                 <RotateCcw size={14} />
-                <span>開始下一輪</span>
+                <span>下一輪</span>
               </button>
             </div>
           </div>
