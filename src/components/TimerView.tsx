@@ -115,7 +115,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   onDeleteSolve,
   onRunningChange,
 }) => {
-  const [mode, setMode] = useState<TimerMode>('practice');
+  const [mode, setMode] = useState<TimerMode>('competition');
   const [compRoundSaved, setCompRoundSaved] = useState(false);
   const [showCompResultModal, setShowCompResultModal] = useState(false);
   const [copiedCompResult, setCopiedCompResult] = useState(false);
@@ -731,17 +731,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
       <div className="mode-bar">
         <div className="mode-switch" role="tablist" aria-label="計時模式">
           <button
-            id="mode-practice"
-            type="button"
-            role="tab"
-            aria-selected={mode === 'practice'}
-            className={`mode-switch__btn ${mode === 'practice' ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => setMode('practice')}
-          >
-            <TimerIcon size={14} />
-            <span>自由練習</span>
-          </button>
-          <button
             id="mode-competition"
             type="button"
             role="tab"
@@ -751,6 +740,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
           >
             <Trophy size={14} />
             <span>比賽模式 (Ao5 / SB)</span>
+          </button>
+          <button
+            id="mode-practice"
+            type="button"
+            role="tab"
+            aria-selected={mode === 'practice'}
+            className={`mode-switch__btn ${mode === 'practice' ? 'mode-switch__btn--active' : ''}`}
+            onClick={() => setMode('practice')}
+          >
+            <TimerIcon size={14} />
+            <span>自由練習</span>
           </button>
         </div>
 

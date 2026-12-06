@@ -243,7 +243,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onImportData,
   onGoToTimer,
 }) => {
-  const [statsMode, setStatsMode] = useState<SolveMode>('practice');
+  const [statsMode, setStatsMode] = useState<SolveMode>('competition');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
@@ -309,20 +309,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
       <div className="mode-bar">
         <div className="mode-switch" role="tablist" aria-label="成績統計分類">
           <button
-            id="stats-tab-practice"
-            type="button"
-            role="tab"
-            aria-selected={!isCompTab}
-            className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => {
-              setStatsMode('practice');
-              setSelectedSolveId(null);
-            }}
-          >
-            <TimerIcon size={14} />
-            <span>自由練習 ({practiceSolves.length})</span>
-          </button>
-          <button
             id="stats-tab-competition"
             type="button"
             role="tab"
@@ -337,6 +323,20 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <span>
               比賽模式 ({compRounds.length > 0 ? `${compRounds.length} 輪` : `${competitionSolves.length} 轉`})
             </span>
+          </button>
+          <button
+            id="stats-tab-practice"
+            type="button"
+            role="tab"
+            aria-selected={!isCompTab}
+            className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
+            onClick={() => {
+              setStatsMode('practice');
+              setSelectedSolveId(null);
+            }}
+          >
+            <TimerIcon size={14} />
+            <span>自由練習 ({practiceSolves.length})</span>
           </button>
         </div>
       </div>
