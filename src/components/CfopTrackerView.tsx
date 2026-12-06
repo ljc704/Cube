@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Play, Search, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Eye, Play, Search, Shuffle, Sparkles, X } from 'lucide-react';
 import { ALL_CFOP_ALGORITHMS, CFOP_COUNTS } from '../data/cfop';
 import type {
   AlgorithmProgress,
@@ -8,6 +8,7 @@ import type {
   MasteryStatus,
   ProgressMap,
 } from '../types/cube';
+import { invertAlgorithm } from '../utils/cubeEngine';
 import { CubeAnimator } from './CubeAnimator';
 import { CubeDiagram } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
@@ -66,6 +67,8 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const [draftCustomAlg, setDraftCustomAlg] = useState('');
   const [draftNotes, setDraftNotes] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [trainerAlg, setTrainerAlg] = useState<CfopAlgorithm | null>(null);
+  const [trainerRevealed, setTrainerRevealed] = useState(false);
 
   const getStatus = (id: string): MasteryStatus => progress[id]?.status ?? 'unlearned';
 
@@ -156,6 +159,27 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const closeModal = () => setSelectedAlg(null);
   useOverlayBack(Boolean(selectedAlg), closeModal, 'cfop-alg-modal');
 
+  const closeTrainer = () => {
+    setTrainerAlg(null);
+    setTrainerRevealed(false);
+  };
+  useOverlayBack(Boolean(trainerAlg), closeTrainer, 'cfop-trainer-modal');
+
+  const filteredPool = useMemo(
+    () => grouped.groups.flatMap((g) => g.items),
+    [grouped.groups]
+  );
+
+  const pickRandomCase = (excludeId?: string) => {
+    const pool = filteredPool.length > 0 ? filteredPool : ALL_CFOP_ALGORITHMS;
+    const candidates = pool.length > 1 && excludeId ? pool.filter((a) => a.id !== excludeId) : pool;
+    const next = candidates[Math.floor(Math.random() * candidates.length)];
+    if (next) {
+      setTrainerAlg(next);
+      setTrainerRevealed(false);
+    }
+  };
+
   const handleSaveModalDetails = () => {
     if (!selectedAlg) return;
     onUpdateProgress(selectedAlg.id, {
@@ -183,6 +207,21 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     if (activeFormulaSlot === 'custom' && draftCustomAlg.trim()) return draftCustomAlg.trim();
     return selectedAlg.algorithm;
   }, [activeFormulaSlot, draftCustomAlg, selectedAlg]);
+
+  const modalSetupFormula = useMemo(
+    () => (modalActiveAlgString ? invertAlgorithm(modalActiveAlgString) : ''),
+    [modalActiveAlgString]
+  );
+
+  const trainerSolveFormula = useMemo(() => {
+    if (!trainerAlg) return '';
+    return progress[trainerAlg.id]?.customAlgorithm || trainerAlg.algorithm;
+  }, [progress, trainerAlg]);
+
+  const trainerSetupFormula = useMemo(
+    () => (trainerSolveFormula ? invertAlgorithm(trainerSolveFormula) : ''),
+    [trainerSolveFormula]
+  );
 
   return (
     <section className="cfop-view">
@@ -318,6 +357,17 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+
+          <button
+            id="btn-open-trainer"
+            type="button"
+            className="btn-primary trainer-launch-btn"
+            onClick={() => pickRandomCase()}
+            title="依目前篩選範圍隨機抽題並提供設定公式"
+          >
+            <Shuffle size={14} />
+            <span>抽題練習</span>
+          </button>
         </div>
       </div>
 
@@ -457,6 +507,24 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
 
             <CubeAnimator algorithm={modalActiveAlgString} size={156} />
 
+            {/* Setup formula: brings a solved cube into this exact case */}
+            <div className="modal-section">
+              <div className="modal-label-row">
+                <label className="modal-label setup-label">
+                  設定公式（從還原方塊照轉即可練習此題）
+                </label>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => handleCopyAlg(`${selectedAlg.id}-setup`, modalSetupFormula)}
+                >
+                  {copiedId === `${selectedAlg.id}-setup` ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId === `${selectedAlg.id}-setup` ? '已複製' : '複製'}</span>
+                </button>
+              </div>
+              <div className="formula-box formula-box--setup">{modalSetupFormula}</div>
+            </div>
+
             <div className="modal-section">
               <div className="modal-label-row">
                 <div className="formula-tabs" role="tablist">
@@ -557,6 +625,122 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
               </button>
               <button type="button" className="btn-primary" onClick={handleSaveModalDetails}>
                 儲存變更
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CFOP Case Trainer Modal */}
+      {trainerAlg && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={closeTrainer}>
+          <div className="modal-card modal-card--wide" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-card__header">
+              <div>
+                <div className="alg-card__titles">
+                  <span className={`cat-tag cat-tag--${trainerAlg.category.toLowerCase()}`}>
+                    {trainerAlg.category}
+                  </span>
+                  <span className="alg-card__code">
+                    {trainerRevealed ? trainerAlg.code : '隨機抽題練習'}
+                  </span>
+                  {trainerAlg.isTwoLook && <span className="twolook-badge">2-Look</span>}
+                </div>
+                <h3 className="modal-card__title">
+                  {trainerRevealed ? trainerAlg.name : '請先依下方設定公式打亂方塊'}
+                </h3>
+                <p className="modal-card__sub">
+                  題庫範圍：目前篩選的 {filteredPool.length || ALL_CFOP_ALGORITHMS.length} 條公式
+                </p>
+              </div>
+              <button type="button" className="icon-btn" onClick={closeTrainer} aria-label="關閉">
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Setup formula to reach the case */}
+            <div className="modal-section">
+              <div className="modal-label-row">
+                <label className="modal-label setup-label">
+                  設定公式（從已還原的方塊照轉，即可進入此題）
+                </label>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => handleCopyAlg('trainer-setup', trainerSetupFormula)}
+                >
+                  {copiedId === 'trainer-setup' ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedId === 'trainer-setup' ? '已複製' : '複製'}</span>
+                </button>
+              </div>
+              <div className="formula-box formula-box--setup formula-box--lg">
+                {trainerSetupFormula}
+              </div>
+            </div>
+
+            {!trainerRevealed ? (
+              <div className="trainer-hidden-box">
+                <p className="trainer-hidden-box__text">
+                  照著上方設定公式轉完後，先觀察方塊並試著自己復原，再點下方核對解答。
+                </p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setTrainerRevealed(true)}
+                >
+                  <Eye size={15} />
+                  <span>顯示解答與 3D 動畫</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <CubeAnimator algorithm={trainerSolveFormula} size={156} />
+
+                <div className="modal-section">
+                  <label className="modal-label">標準解答公式</label>
+                  <div className="formula-box">{trainerSolveFormula}</div>
+                  {trainerAlg.altAlgorithm && (
+                    <>
+                      <label className="modal-label" style={{ marginTop: 4 }}>
+                        公式 B（替代）
+                      </label>
+                      <div className="formula-box">{trainerAlg.altAlgorithm}</div>
+                    </>
+                  )}
+                </div>
+
+                <div className="modal-section">
+                  <label className="modal-label">更新這題的熟練度</label>
+                  <div className="status-selector">
+                    {(['unlearned', 'learning', 'learned'] as const).map((st) => {
+                      const active = getStatus(trainerAlg.id) === st;
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          className={`status-choice status-choice--${st} ${active ? 'status-choice--active' : ''}`}
+                          onClick={() => onUpdateProgress(trainerAlg.id, { status: st })}
+                        >
+                          {STATUS_LABEL[st]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="modal-card__footer">
+              <button type="button" className="btn-secondary" onClick={closeTrainer}>
+                結束練習
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => pickRandomCase(trainerAlg.id)}
+              >
+                <Shuffle size={14} />
+                <span>下一題</span>
               </button>
             </div>
           </div>
