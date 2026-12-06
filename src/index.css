@@ -2163,7 +2163,9 @@ textarea:focus-visible {
 .cloud-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 108px;
   height: 36px;
   padding: 0 12px;
   border-radius: 10px;
@@ -2172,6 +2174,8 @@ textarea:focus-visible {
   color: var(--text-secondary);
   font-size: 0.78rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 140ms ease, color 140ms ease;
 }
 
@@ -2376,6 +2380,11 @@ textarea:focus-visible {
 }
 
 @media (max-width: 680px) {
+  .cloud-pill {
+    min-width: 36px;
+    width: 36px;
+    padding: 0;
+  }
   .cloud-pill span {
     display: none;
   }
