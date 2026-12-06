@@ -90,9 +90,7 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | MasteryStatus>('ALL');
   const [search, setSearch] = useState('');
   const [selectedAlg, setSelectedAlg] = useState<CfopAlgorithm | null>(null);
-  const [activeFormulaSlot, setActiveFormulaSlot] = useState<'main' | 'alt' | 'custom'>('main');
-  const [draftCustomAlg, setDraftCustomAlg] = useState('');
-  const [draftNotes, setDraftNotes] = useState('');
+  const [activeFormulaSlot, setActiveFormulaSlot] = useState<'main' | 'alt'>('main');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [trainerAlg, setTrainerAlg] = useState<CfopAlgorithm | null>(null);
   const [trainerRevealed, setTrainerRevealed] = useState(false);
@@ -178,11 +176,8 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   }, [category, progress, search, statusFilter]);
 
   const openModal = (alg: CfopAlgorithm) => {
-    const existing = progress[alg.id];
     setSelectedAlg(alg);
     setActiveFormulaSlot('main');
-    setDraftCustomAlg(existing?.customAlgorithm ?? '');
-    setDraftNotes(existing?.notes ?? '');
   };
 
   const closeModal = () => setSelectedAlg(null);
@@ -214,15 +209,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
     }
   };
 
-  const handleSaveModalDetails = () => {
-    if (!selectedAlg) return;
-    onUpdateProgress(selectedAlg.id, {
-      customAlgorithm: draftCustomAlg.trim() || undefined,
-      notes: draftNotes.trim() || undefined,
-    });
-    closeModal();
-  };
-
   const handleCopyAlg = async (id: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -238,9 +224,8 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
   const modalActiveAlgString = useMemo(() => {
     if (!selectedAlg) return '';
     if (activeFormulaSlot === 'alt' && selectedAlg.altAlgorithm) return selectedAlg.altAlgorithm;
-    if (activeFormulaSlot === 'custom' && draftCustomAlg.trim()) return draftCustomAlg.trim();
     return selectedAlg.algorithm;
-  }, [activeFormulaSlot, draftCustomAlg, selectedAlg]);
+  }, [activeFormulaSlot, selectedAlg]);
 
   const modalSetupFormula = useMemo(
     () => (modalActiveAlgString ? invertAlgorithm(modalActiveAlgString) : ''),
@@ -586,17 +571,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
                       公式 B（替代）
                     </button>
                   )}
-                  {draftCustomAlg.trim() && (
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeFormulaSlot === 'custom'}
-                      className={`formula-tab ${activeFormulaSlot === 'custom' ? 'formula-tab--active' : ''}`}
-                      onClick={() => setActiveFormulaSlot('custom')}
-                    >
-                      自訂公式
-                    </button>
-                  )}
                 </div>
                 <button
                   type="button"
@@ -627,43 +601,6 @@ export const CfopTrackerView: React.FC<CfopTrackerViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-
-            <div className="modal-section">
-              <label className="modal-label" htmlFor="custom-alg-input">
-                自訂慣用公式（選填，輸入後也可播放動畫）
-              </label>
-              <input
-                id="custom-alg-input"
-                type="text"
-                className="text-input mono-input"
-                placeholder="例如：你的左手版或不同手法公式..."
-                value={draftCustomAlg}
-                onChange={(e) => setDraftCustomAlg(e.target.value)}
-              />
-            </div>
-
-            <div className="modal-section">
-              <label className="modal-label" htmlFor="alg-notes-input">
-                記憶口訣 / 觀察重點（選填）
-              </label>
-              <textarea
-                id="alg-notes-input"
-                rows={2}
-                className="text-input"
-                placeholder="例如：車燈放左邊、先做 Sexy Move..."
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-              />
-            </div>
-
-            <div className="modal-card__footer">
-              <button type="button" className="btn-secondary" onClick={closeModal}>
-                取消
-              </button>
-              <button type="button" className="btn-primary" onClick={handleSaveModalDetails}>
-                儲存變更
-              </button>
             </div>
           </div>
         </div>
