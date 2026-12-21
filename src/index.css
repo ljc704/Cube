@@ -3616,3 +3616,57 @@ button.comp-history-row {
   font-size: 0.72rem;
   opacity: 0.78;
 }
+
+/* =====================================================================
+   Ao5 PB & Overall PB Announcement Badges
+   ===================================================================== */
+.pb-badge-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pb-badge--ao5 {
+  background: var(--blue-soft);
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 35%, transparent);
+}
+
+.comp-pb-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.comp-pb-pill--gold {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.comp-modal-pb-banner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.comp-modal-pb-banner--gold {
+  background: var(--amber-soft);
+  color: var(--amber);
+}

@@ -126,6 +126,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [inspectionElapsedMs, setInspectionElapsedMs] = useState<number>(0);
   const [copiedScramble, setCopiedScramble] = useState(false);
   const [justHitPb, setJustHitPb] = useState(false);
+  const [justHitAo5Pb, setJustHitAo5Pb] = useState(false);
   const [cancelledNotice, setCancelledNotice] = useState(false);
   const [selectedCompSlot, setSelectedCompSlot] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
@@ -279,6 +280,52 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const compMetrics = useMemo(() => computeRoundMetrics(compSolves), [compSolves]);
   const compComplete = mode === 'competition' && compSolves.length >= 5;
 
+  const compPbStatus = useMemo(() => {
+    const curIds = new Set(compSolves.map((s) => s.id));
+
+    // Previous best competition Ao5 (excluding current round if already saved)
+    const prevRounds = compRounds.filter(
+      (r) => !(r.solves.length === 5 && r.solves.every((s) => curIds.has(s.id)))
+    );
+    const prevValidAo5s = prevRounds
+      .map((r) => r.ao5)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
+
+    // Previous best competition single (excluding current round's solves)
+    const prevCompSingles = modeSolves
+      .filter((s) => !curIds.has(s.id))
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+    const prevBestSingle = prevCompSingles.length > 0 ? Math.min(...prevCompSingles) : null;
+
+    const curAo5 = compMetrics.ao5;
+    const isAo5NewPb =
+      compComplete &&
+      curAo5 !== undefined &&
+      curAo5 !== null &&
+      (prevBestAo5 === null || curAo5 < prevBestAo5);
+    const isAo5TiePb =
+      compComplete &&
+      curAo5 !== undefined &&
+      curAo5 !== null &&
+      prevBestAo5 !== null &&
+      curAo5 === prevBestAo5;
+
+    const curSb = compMetrics.sb;
+    const isSbNewOverallPb =
+      curSb !== null && (prevBestSingle === null || curSb < prevBestSingle);
+    const isSbTieOverallPb =
+      curSb !== null && prevBestSingle !== null && curSb === prevBestSingle;
+
+    return {
+      isAo5NewPb,
+      isAo5TiePb,
+      isSbNewOverallPb,
+      isSbTieOverallPb,
+    };
+  }, [compComplete, compMetrics.ao5, compMetrics.sb, compRounds, compSolves, modeSolves]);
+
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
     if (mode === 'competition' && compSolves.length === 5 && !compRoundSaved) {
@@ -384,6 +431,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setInspectionElapsedMs(0);
     setElapsedMs(0);
     setJustHitPb(false);
+    setJustHitAo5Pb(false);
     setPhaseSync('idle');
     setCancelledNotice(true);
     window.setTimeout(() => setCancelledNotice(false), 2200);
@@ -408,6 +456,34 @@ export const TimerView: React.FC<TimerViewProps> = ({
       createdAt: Date.now(),
       mode,
     };
+
+    if (mode === 'competition') {
+      if (compSolves.length === 4) {
+        const nextRound = [...compSolves, newSolve];
+        const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
+        const prevValidAo5s = compRounds
+          .map((r) => r.ao5)
+          .filter((v): v is number => v !== null && Number.isFinite(v));
+        const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
+        setJustHitAo5Pb(
+          nextAo5 !== undefined &&
+            nextAo5 !== null &&
+            (prevBestAo5 === null || nextAo5 < prevBestAo5)
+        );
+      } else {
+        setJustHitAo5Pb(false);
+      }
+    } else {
+      const nextSolves = [newSolve, ...modeSolves];
+      const nextAo5 = calculateAoN(nextSolves, 5);
+      const prevBestAo5 = stats.bestAo5;
+      setJustHitAo5Pb(
+        nextAo5 !== undefined &&
+          nextAo5 !== null &&
+          (prevBestAo5 === undefined || prevBestAo5 === null || nextAo5 < prevBestAo5)
+      );
+    }
+
     onAddSolve(newSolve);
     if (mode === 'competition') {
       setCompSolveIds((prev) => (prev.length < 5 ? [...prev, newSolve.id] : prev));
@@ -417,7 +493,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
     setScramble(drawNextWcaScramble());
-  }, [clearTimers, mode, onAddSolve, setPhaseSync, stats.bestSingle]);
+  }, [
+    clearTimers,
+    compRounds,
+    compSolves,
+    mode,
+    modeSolves,
+    onAddSolve,
+    setCompSolveIds,
+    setPhaseSync,
+    stats.bestAo5,
+    stats.bestSingle,
+  ]);
 
   const beginHold = useCallback(() => {
     if (compComplete || deleteModalOpen || showCompResultModal) return;
@@ -431,6 +518,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
     if (effectiveInspection && cur === 'idle') {
       setJustHitPb(false);
+      setJustHitAo5Pb(false);
       if (settings.inspectionVoice ?? true) unlockInspectionAudio();
       inspectionAlertsRef.current = { s8: false, s12: false, p2: false, dnf: false };
       inspectionStartRef.current = performance.now();
@@ -441,6 +529,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
 
     setJustHitPb(false);
+    setJustHitAo5Pb(false);
     setPhaseSync('holding');
     holdTimeoutRef.current = window.setTimeout(() => {
       if (phaseRef.current === 'holding') {
@@ -539,6 +628,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setSelectedCompSlot(null);
     setElapsedMs(0);
     setJustHitPb(false);
+    setJustHitAo5Pb(false);
     setScramble(drawNextWcaScramble());
   };
 
@@ -878,13 +968,27 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
           <div className="comp-summary">
             <div className="comp-metric">
-              <span className="comp-metric__label">本輪 Ao5</span>
+              <span className="comp-metric__label">
+                本輪 Ao5
+                {(compPbStatus.isAo5NewPb || compPbStatus.isAo5TiePb) && (
+                  <span className="comp-pb-pill">
+                    {compPbStatus.isAo5NewPb ? 'NEW PB' : '追平 PB'}
+                  </span>
+                )}
+              </span>
               <strong className="comp-metric__value comp-metric__value--primary">
                 {compMetrics.ao5 === undefined ? '—' : formatTime(compMetrics.ao5)}
               </strong>
             </div>
             <div className="comp-metric">
-              <span className="comp-metric__label">本輪 SB (單次最佳)</span>
+              <span className="comp-metric__label">
+                本輪 SB (單次最佳)
+                {(compPbStatus.isSbNewOverallPb || compPbStatus.isSbTieOverallPb) && (
+                  <span className="comp-pb-pill comp-pb-pill--gold">
+                    {compPbStatus.isSbNewOverallPb ? '總 PB' : '追平總 PB'}
+                  </span>
+                )}
+              </span>
               <strong className="comp-metric__value comp-metric__value--green">
                 {compMetrics.sb !== null ? formatTime(compMetrics.sb) : '—'}
               </strong>
@@ -1070,8 +1174,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
             </div>
           )}
 
-          {justHitPb && !isZenFullscreen && !isHolding && !isReady && (
-            <span className="pb-badge">NEW PB 個人最佳！</span>
+          {(justHitPb || justHitAo5Pb) && !isZenFullscreen && !isHolding && !isReady && (
+            <div className="pb-badge-row">
+              {justHitPb && (
+                <span className="pb-badge">
+                  {mode === 'competition' ? 'NEW 總 PB！' : 'NEW PB 個人最佳！'}
+                </span>
+              )}
+              {justHitAo5Pb && <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>}
+            </div>
           )}
           <div
             className={`timer-digits ${
@@ -1229,12 +1340,22 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 <strong className="comp-modal-stat__val">
                   {formatTime(compMetrics.ao5 ?? null)}
                 </strong>
+                {(compPbStatus.isAo5NewPb || compPbStatus.isAo5TiePb) && (
+                  <span className="comp-modal-pb-banner">
+                    {compPbStatus.isAo5NewPb ? 'NEW Ao5 PB！' : '追平 Ao5 PB'}
+                  </span>
+                )}
               </div>
               <div className="comp-modal-stat">
                 <span className="comp-modal-stat__label">本輪 SB（單次最佳）</span>
                 <strong className="comp-modal-stat__val comp-modal-stat__val--green">
                   {compMetrics.sb !== null ? formatTime(compMetrics.sb) : '—'}
                 </strong>
+                {(compPbStatus.isSbNewOverallPb || compPbStatus.isSbTieOverallPb) && (
+                  <span className="comp-modal-pb-banner comp-modal-pb-banner--gold">
+                    {compPbStatus.isSbNewOverallPb ? '刷新總 PB！' : '追平總 PB'}
+                  </span>
+                )}
               </div>
             </div>
 

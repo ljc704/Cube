@@ -480,6 +480,19 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const stats = useMemo(() => computeSessionStats(scopedSolves), [scopedSolves]);
 
+  const { allTimeBestCompAo5, allTimeBestCompSingle } = useMemo(() => {
+    const validAo5s = compRounds
+      .map((r) => r.ao5)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const validSingles = competitionSolves
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+    return {
+      allTimeBestCompAo5: validAo5s.length > 0 ? Math.min(...validAo5s) : null,
+      allTimeBestCompSingle: validSingles.length > 0 ? Math.min(...validSingles) : null,
+    };
+  }, [compRounds, competitionSolves]);
+
   const bestSingleSolve = useMemo(() => {
     if (stats.bestSingle === null) return null;
     return scopedSolves.find((s) => getEffectiveTime(s) === stats.bestSingle) ?? null;
@@ -843,6 +856,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   hour: '2-digit',
                   minute: '2-digit',
                 });
+                const isAllTimeAo5Pb =
+                  r.ao5 !== null &&
+                  allTimeBestCompAo5 !== null &&
+                  r.ao5 === allTimeBestCompAo5;
+                const isAllTimeSbOverallPb =
+                  r.sb !== null &&
+                  allTimeBestCompSingle !== null &&
+                  r.sb === allTimeBestCompSingle;
                 return (
                   <button
                     key={r.id}
@@ -863,9 +884,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     <div className="comp-history-row__metrics">
                       <span>
                         Ao5 <strong>{formatTime(r.ao5)}</strong>
+                        {isAllTimeAo5Pb && <span className="comp-pb-pill">PB</span>}
                       </span>
                       <span>
                         SB <strong className="text-green">{formatTime(r.sb)}</strong>
+                        {isAllTimeSbOverallPb && (
+                          <span className="comp-pb-pill comp-pb-pill--gold">總 PB</span>
+                        )}
                       </span>
                       <span className="comp-history-row__times">
                         {r.solves.map((sv) => formatSolveDisplay(sv)).join(' · ')}
