@@ -21,6 +21,8 @@
 
   --green: #15803d;
   --green-soft: rgba(21, 128, 61, 0.11);
+  --accent: var(--green);
+  --accent-soft: var(--green-soft);
   --amber: #b45309;
   --amber-soft: rgba(180, 83, 9, 0.12);
   --red: #b91c1c;
@@ -54,6 +56,8 @@
 
   --green: #4ade80;
   --green-soft: rgba(74, 222, 128, 0.14);
+  --accent: #4ade80;
+  --accent-soft: rgba(74, 222, 128, 0.14);
   --amber: #fbbf24;
   --amber-soft: rgba(251, 191, 36, 0.15);
   --red: #f87171;
