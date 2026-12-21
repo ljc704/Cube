@@ -432,6 +432,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setElapsedMs(0);
     setJustHitPb(false);
     setJustHitAo5Pb(false);
+    setScramble(drawNextWcaScramble());
     setPhaseSync('idle');
     setCancelledNotice(true);
     window.setTimeout(() => setCancelledNotice(false), 2200);
@@ -768,7 +769,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   };
 
   const statusHint = (() => {
-    if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績）';
+    if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績，已換下一組打亂）';
     if (compComplete) return '本輪 5 轉比賽已完成！可查看結算或開始下一輪比賽';
     if (isReady) return isTabletMode ? '雙手放開開始計時！' : '放開開始計時！（按 ESC 取消）';
     if (isHolding) return isTabletMode ? '雙手保持按住...' : '繼續按住...（按 ESC 取消）';
