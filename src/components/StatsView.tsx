@@ -236,6 +236,135 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
   );
 };
 
+interface DistBucket {
+  sec: number;
+  count: number;
+  pct: number;
+}
+
+const DistributionChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
+  const [selectedSec, setSelectedSec] = useState<number | null>(null);
+
+  const { buckets, maxCount, totalValid, modeBucket } = useMemo(() => {
+    const counts = new Map<number, number>();
+    let valid = 0;
+    let minSec = Infinity;
+    let maxSec = -Infinity;
+
+    for (const s of solves) {
+      const t = getEffectiveTime(s);
+      if (t === null) continue;
+      const sec = Math.floor(t / 1000);
+      counts.set(sec, (counts.get(sec) ?? 0) + 1);
+      valid += 1;
+      if (sec < minSec) minSec = sec;
+      if (sec > maxSec) maxSec = sec;
+    }
+
+    if (valid === 0) {
+      return {
+        buckets: [] as DistBucket[],
+        maxCount: 0,
+        totalValid: 0,
+        modeBucket: null as DistBucket | null,
+      };
+    }
+
+    const list: DistBucket[] = [];
+    let best: DistBucket | null = null;
+    let maxC = 0;
+
+    for (let sec = minSec; sec <= maxSec; sec++) {
+      const count = counts.get(sec) ?? 0;
+      const item: DistBucket = {
+        sec,
+        count,
+        pct: (count / valid) * 100,
+      };
+      list.push(item);
+      if (count > maxC) {
+        maxC = count;
+        best = item;
+      }
+    }
+
+    return { buckets: list, maxCount: maxC, totalValid: valid, modeBucket: best };
+  }, [solves]);
+
+  if (totalValid === 0) {
+    return (
+      <div className="chart-empty">
+        完成至少 1 次有效復原後，這裡會以 1 秒為區間自動繪製你的成績分佈圖。
+      </div>
+    );
+  }
+
+  const activeBucket =
+    selectedSec !== null ? (buckets.find((b) => b.sec === selectedSec) ?? null) : null;
+
+  return (
+    <div className="dist-wrap">
+      <div className="dist-meta-bar">
+        {modeBucket && (
+          <span className="dist-meta-pill">
+            最常落在 <strong>{modeBucket.sec}–{modeBucket.sec + 1}s</strong>（{modeBucket.count} 次 ·{' '}
+            {modeBucket.pct.toFixed(1)}%）
+          </span>
+        )}
+        {activeBucket && (
+          <span className="chart-tooltip-inline">
+            <strong>
+              {activeBucket.sec}–{activeBucket.sec + 1}s
+            </strong>{' '}
+            · {activeBucket.count} 次（{activeBucket.pct.toFixed(1)}%）
+          </span>
+        )}
+      </div>
+
+      <div className="dist-scroll">
+        <div
+          className="dist-bars"
+          role="img"
+          aria-label="以 1 秒為區間的魔術方塊成績分佈直方圖"
+          style={{
+            minWidth: buckets.length > 14 ? `${buckets.length * 38}px` : undefined,
+          }}
+        >
+          {buckets.map((b) => {
+            const heightPct = maxCount > 0 ? (b.count / maxCount) * 100 : 0;
+            const isMode = modeBucket !== null && b.count === maxCount && b.count > 0;
+            const isActive = selectedSec === b.sec;
+            return (
+              <button
+                key={b.sec}
+                type="button"
+                className={`dist-col ${isActive ? 'dist-col--active' : ''}`}
+                onMouseEnter={() => setSelectedSec(b.sec)}
+                onMouseLeave={() => setSelectedSec(null)}
+                onClick={() => setSelectedSec((prev) => (prev === b.sec ? null : b.sec))}
+                title={`${b.sec}–${b.sec + 1}s：${b.count} 次（${b.pct.toFixed(1)}%）`}
+              >
+                <span className={`dist-col__count ${b.count === 0 ? 'dist-col__count--zero' : ''}`}>
+                  {b.count > 0 ? b.count : ''}
+                </span>
+                <div className="dist-col__track">
+                  <div
+                    className={`dist-col__bar ${isMode ? 'dist-col__bar--mode' : ''} ${
+                      b.count === 0 ? 'dist-col__bar--empty' : ''
+                    }`}
+                    style={{ height: b.count > 0 ? `${Math.max(8, heightPct)}%` : '2px' }}
+                  />
+                </div>
+                <span className="dist-col__label">{b.sec}s</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const StatsView: React.FC<StatsViewProps> = ({
   solves,
   compRounds,
@@ -656,6 +785,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </div>
         </div>
         <TrendChart solves={activeSolves} />
+      </div>
+
+      {/* 1-second interval distribution chart card */}
+      <div className="panel-card">
+        <div className="panel-card__header">
+          <h2 className="panel-card__title">
+            {isCompTab ? '比賽成績分佈圖（1 秒區間）' : '自由練習分佈圖（1 秒區間）'}
+          </h2>
+          <span className="panel-card__meta">有效 {stats.validCount} 次</span>
+        </div>
+        <DistributionChart solves={activeSolves} />
       </div>
 
       {/* History list */}

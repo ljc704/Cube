@@ -3433,3 +3433,122 @@ button.comp-history-row {
 .comp-modal-row--clickable:hover {
   background: var(--bg-subtle);
 }
+
+/* =====================================================================
+   1-Second Interval Time Distribution Histogram
+   ===================================================================== */
+.dist-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dist-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.dist-meta-pill {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.dist-meta-pill strong {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+.dist-scroll {
+  width: 100%;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.dist-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 180px;
+  padding-top: 4px;
+}
+
+.dist-col {
+  flex: 1 1 0;
+  min-width: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 1px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 120ms ease;
+}
+
+.dist-col:hover,
+.dist-col--active {
+  background: var(--bg-subtle);
+}
+
+.dist-col__count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  height: 15px;
+  line-height: 15px;
+}
+
+.dist-col__count--zero {
+  visibility: hidden;
+}
+
+.dist-col__track {
+  flex: 1;
+  width: 100%;
+  max-width: 34px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.dist-col__bar {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--chart-single);
+  transition: height 220ms ease, filter 120ms ease;
+}
+
+.dist-col__bar--mode {
+  background: var(--accent);
+}
+
+.dist-col__bar--empty {
+  background: var(--border-subtle);
+  opacity: 0.55;
+  border-radius: 2px;
+}
+
+.dist-col:hover .dist-col__bar,
+.dist-col--active .dist-col__bar {
+  filter: brightness(1.1);
+}
+
+.dist-col__label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.dist-col--active .dist-col__label {
+  color: var(--text-primary);
+  font-weight: 700;
+}
