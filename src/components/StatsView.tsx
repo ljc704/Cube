@@ -705,7 +705,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
             <h2 className="panel-card__title comp-title-inline">
               <Trophy size={16} /> 比賽模式紀錄（WCA 5 轉 Ao5 / SB）
             </h2>
-            <span className="panel-card__meta">共 {compRounds.length} 輪</span>
+            <span className="panel-card__meta">
+              {compRounds.length > 3 ? `最近 3 筆（共 ${compRounds.length} 輪）` : `共 ${compRounds.length} 輪`}
+            </span>
           </div>
           {compRounds.length === 0 ? (
             <div className="empty-state empty-state--compact">
@@ -716,7 +718,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </div>
           ) : (
             <div className="comp-history-list">
-              {compRounds.map((r, idx) => {
+              {compRounds.slice(0, 3).map((r, idx) => {
                 const roundNum = compRounds.length - idx;
                 const dtLabel = new Date(r.completedAt).toLocaleString('zh-TW', {
                   month: '2-digit',
