@@ -26,6 +26,8 @@ export type Penalty = 'none' | '+2' | 'DNF';
 
 export type SolveMode = 'practice' | 'competition';
 
+export type PuzzleEvent = '3x3' | '2x2';
+
 export interface SolveRecord {
   id: string;
   timeMs: number;
@@ -33,6 +35,7 @@ export interface SolveRecord {
   scramble: string;
   createdAt: number;
   mode?: SolveMode;
+  event?: PuzzleEvent;
   note?: string;
   reconstruction?: string;
 }
@@ -43,6 +46,7 @@ export interface CompRound {
   ao5: number | null;
   sb: number | null;
   completedAt: number;
+  event?: PuzzleEvent;
 }
 
 export type ActiveTab = 'cfop' | 'timer' | 'stats';
@@ -54,4 +58,5 @@ export interface AppSettings {
   hideTimeWhileRunning: boolean;
   theme: 'light' | 'dark';
   showScramblePreview: boolean;
+  activeEvent?: PuzzleEvent;
 }

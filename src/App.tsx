@@ -23,6 +23,7 @@ import type {
   CompRound,
   Penalty,
   ProgressMap,
+  PuzzleEvent,
   SolveMode,
   SolveRecord,
 } from './types/cube';
@@ -43,6 +44,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   hideTimeWhileRunning: false,
   theme: 'light',
   showScramblePreview: true,
+  activeEvent: '3x3',
 };
 
 function parseTabFromHash(): ActiveTab {
@@ -59,8 +61,13 @@ export function App() {
     'cubeflow_comp_current_v1',
     []
   );
+  const [activeCompSolveIds2x2, setActiveCompSolveIds2x2] = useLocalStorage<string[]>(
+    'cubeflow_comp_current_2x2_v1',
+    []
+  );
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
+  const activeEvent: PuzzleEvent = settings.activeEvent ?? '3x3';
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
   const [ghSyncing, setGhSyncing] = useState(false);
   const [cloudToast, setCloudToast] = useState<string | null>(null);
@@ -84,8 +91,9 @@ export function App() {
       solves.length === 0 &&
       compRounds.length === 0 &&
       activeCompSolveIds.length === 0 &&
+      activeCompSolveIds2x2.length === 0 &&
       Object.keys(progress).length === 0;
-  }, [activeCompSolveIds.length, compRounds.length, progress, solves.length]);
+  }, [activeCompSolveIds.length, activeCompSolveIds2x2.length, compRounds.length, progress, solves.length]);
 
   useEffect(() => {
     return subscribePwaUpdate((hasUpdate) => {
@@ -141,10 +149,11 @@ export function App() {
       solves,
       compRounds,
       activeCompSolveIds,
+      activeCompSolveIds2x2,
       progress,
       settings,
     }),
-    [activeCompSolveIds, compRounds, progress, settings, solves]
+    [activeCompSolveIds, activeCompSolveIds2x2, compRounds, progress, settings, solves]
   );
 
   const applyPayload = useCallback(
@@ -153,6 +162,9 @@ export function App() {
       const restoredRounds = Array.isArray(parsed.compRounds) ? parsed.compRounds : undefined;
       const restoredActiveIds = Array.isArray(parsed.activeCompSolveIds)
         ? parsed.activeCompSolveIds
+        : undefined;
+      const restoredActiveIds2x2 = Array.isArray(parsed.activeCompSolveIds2x2)
+        ? parsed.activeCompSolveIds2x2
         : undefined;
 
       if (restoredRounds) {
@@ -168,11 +180,15 @@ export function App() {
       if (restoredActiveIds) {
         setActiveCompSolveIds(restoredActiveIds);
       }
+      if (restoredActiveIds2x2) {
+        setActiveCompSolveIds2x2(restoredActiveIds2x2);
+      }
 
       if (Array.isArray(parsed.solves)) {
         const compSolveIdSet = new Set<string>([
           ...(restoredRounds?.flatMap((r) => r.solves.map((s) => s.id)) ?? []),
           ...(restoredActiveIds ?? []),
+          ...(restoredActiveIds2x2 ?? []),
         ]);
         const normalizedSolves: SolveRecord[] = parsed.solves.map((s) =>
           s.mode === 'competition' || (s.mode === undefined && compSolveIdSet.has(s.id))
@@ -200,7 +216,7 @@ export function App() {
         setSettings((prev) => ({ ...prev, ...parsed.settings }));
       }
     },
-    [setActiveCompSolveIds, setCompRounds, setProgress, setSettings, setSolves]
+    [setActiveCompSolveIds, setActiveCompSolveIds2x2, setCompRounds, setProgress, setSettings, setSolves]
   );
 
   const handleSyncNow = useCallback(
@@ -372,34 +388,52 @@ export function App() {
     (id: string) => {
       setSolves((prev) => prev.filter((s) => s.id !== id));
       setActiveCompSolveIds((prev) => prev.filter((cid) => cid !== id));
+      setActiveCompSolveIds2x2((prev) => prev.filter((cid) => cid !== id));
     },
-    [setActiveCompSolveIds, setSolves]
+    [setActiveCompSolveIds, setActiveCompSolveIds2x2, setSolves]
   );
 
   const handleClearSolves = useCallback(
-    (mode?: SolveMode) => {
-      if (!mode) {
+    (mode?: SolveMode, event?: PuzzleEvent) => {
+      if (!mode && !event) {
         setSolves([]);
         setCompRounds([]);
         setActiveCompSolveIds([]);
+        setActiveCompSolveIds2x2([]);
         return;
       }
-      const compSolveIds = new Set([
+      const compSolveIdsAll = new Set([
         ...compRounds.flatMap((r) => r.solves.map((s) => s.id)),
         ...activeCompSolveIds,
+        ...activeCompSolveIds2x2,
       ]);
       const isCompSolve = (s: SolveRecord) =>
-        s.mode === 'competition' || (s.mode === undefined && compSolveIds.has(s.id));
+        s.mode === 'competition' || (s.mode === undefined && compSolveIdsAll.has(s.id));
+      const matchesEvent = (ev?: PuzzleEvent) => !event || (ev ?? '3x3') === event;
 
-      if (mode === 'competition') {
-        setSolves((prev) => prev.filter((s) => !isCompSolve(s)));
-        setCompRounds([]);
-        setActiveCompSolveIds([]);
-      } else {
-        setSolves((prev) => prev.filter((s) => isCompSolve(s)));
+      setSolves((prev) =>
+        prev.filter((s) => {
+          if (!matchesEvent(s.event)) return true;
+          if (!mode) return false;
+          return mode === 'competition' ? !isCompSolve(s) : isCompSolve(s);
+        })
+      );
+
+      if (!mode || mode === 'competition') {
+        setCompRounds((prev) => prev.filter((r) => !matchesEvent(r.event)));
+        if (!event || event === '3x3') setActiveCompSolveIds([]);
+        if (!event || event === '2x2') setActiveCompSolveIds2x2([]);
       }
     },
-    [activeCompSolveIds, compRounds, setActiveCompSolveIds, setCompRounds, setSolves]
+    [
+      activeCompSolveIds,
+      activeCompSolveIds2x2,
+      compRounds,
+      setActiveCompSolveIds,
+      setActiveCompSolveIds2x2,
+      setCompRounds,
+      setSolves,
+    ]
   );
 
   const handleUpdateProgress = useCallback(
@@ -535,10 +569,14 @@ export function App() {
         )}
         {activeTab === 'timer' && (
           <TimerView
+            event={activeEvent}
+            onChangeEvent={(ev) => handleUpdateSettings({ activeEvent: ev })}
             solves={solves}
             compRounds={compRounds}
-            compSolveIds={activeCompSolveIds}
-            onUpdateCompSolveIds={setActiveCompSolveIds}
+            compSolveIds={activeEvent === '2x2' ? activeCompSolveIds2x2 : activeCompSolveIds}
+            onUpdateCompSolveIds={
+              activeEvent === '2x2' ? setActiveCompSolveIds2x2 : setActiveCompSolveIds
+            }
             settings={settings}
             cfopLearned={learnedCount}
             kioskLocked={kioskLocked}
@@ -553,6 +591,8 @@ export function App() {
         )}
         {activeTab === 'stats' && (
           <StatsView
+            event={activeEvent}
+            onChangeEvent={(ev) => handleUpdateSettings({ activeEvent: ev })}
             solves={solves}
             compRounds={compRounds}
             progress={progress}

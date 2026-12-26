@@ -18,7 +18,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AppSettings, CompRound, Penalty, SolveRecord } from '../types/cube';
+import type { AppSettings, CompRound, Penalty, PuzzleEvent, SolveRecord } from '../types/cube';
 import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
 import { generateCompShareCard } from '../utils/shareCard';
@@ -37,6 +37,8 @@ type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'sto
 type TimerMode = 'practice' | 'competition';
 
 interface TimerViewProps {
+  event: PuzzleEvent;
+  onChangeEvent: (ev: PuzzleEvent) => void;
   solves: SolveRecord[];
   compRounds: CompRound[];
   compSolveIds: string[];
@@ -100,6 +102,8 @@ function computeRoundMetrics(roundSolves: SolveRecord[]) {
 }
 
 export const TimerView: React.FC<TimerViewProps> = ({
+  event,
+  onChangeEvent,
   solves,
   compRounds,
   compSolveIds,
@@ -120,7 +124,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [showCompResultModal, setShowCompResultModal] = useState(false);
   const [copiedCompResult, setCopiedCompResult] = useState(false);
 
-  const [scramble, setScramble] = useState<string>(() => drawNextWcaScramble());
+  const [scramble, setScramble] = useState<string>(() => drawNextWcaScramble(event));
   const [phase, setPhase] = useState<TimerPhase>('idle');
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [inspectionElapsedMs, setInspectionElapsedMs] = useState<number>(0);
@@ -257,22 +261,46 @@ export const TimerView: React.FC<TimerViewProps> = ({
     [onRunningChange]
   );
 
+  const prevEventRef = useRef<PuzzleEvent>(event);
+  useEffect(() => {
+    if (prevEventRef.current !== event) {
+      prevEventRef.current = event;
+      setScramble(drawNextWcaScramble(event));
+      setElapsedMs(0);
+      setJustHitPb(false);
+      setJustHitAo5Pb(false);
+      setSelectedCompSlot(null);
+      setCompRoundSaved(false);
+      setShowCompResultModal(false);
+    }
+  }, [event]);
+
+  const eventSolves = useMemo(
+    () => solves.filter((s) => (s.event ?? '3x3') === event),
+    [event, solves]
+  );
+
+  const eventCompRounds = useMemo(
+    () => compRounds.filter((r) => (r.event ?? '3x3') === event),
+    [compRounds, event]
+  );
+
   const modeSolves = useMemo(
     () =>
-      solves.filter((s) =>
+      eventSolves.filter((s) =>
         mode === 'competition' ? s.mode === 'competition' : s.mode !== 'competition'
       ),
-    [mode, solves]
+    [eventSolves, mode]
   );
 
   const stats = useMemo(() => computeSessionStats(modeSolves), [modeSolves]);
 
   const compSolves = useMemo(() => {
-    const byId = new Map(solves.map((s) => [s.id, s]));
+    const byId = new Map(eventSolves.map((s) => [s.id, s]));
     return compSolveIds
       .map((id) => byId.get(id))
       .filter((s): s is SolveRecord => Boolean(s));
-  }, [compSolveIds, solves]);
+  }, [compSolveIds, eventSolves]);
 
   const latestSolve =
     mode === 'competition' ? (compSolves[compSolves.length - 1] ?? null) : (modeSolves[0] ?? null);
@@ -284,7 +312,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     const curIds = new Set(compSolves.map((s) => s.id));
 
     // Previous best competition Ao5 (excluding current round if already saved)
-    const prevRounds = compRounds.filter(
+    const prevRounds = eventCompRounds.filter(
       (r) => !(r.solves.length === 5 && r.solves.every((s) => curIds.has(s.id)))
     );
     const prevValidAo5s = prevRounds
@@ -324,12 +352,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
       isSbNewOverallPb,
       isSbTieOverallPb,
     };
-  }, [compComplete, compMetrics.ao5, compMetrics.sb, compRounds, compSolves, modeSolves]);
+  }, [compComplete, compMetrics.ao5, compMetrics.sb, compSolves, eventCompRounds, modeSolves]);
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
     if (mode === 'competition' && compSolves.length === 5 && !compRoundSaved) {
-      const alreadyInHistory = compRounds.some(
+      const alreadyInHistory = eventCompRounds.some(
         (r) => r.solves.length === 5 && r.solves.every((s, idx) => s.id === compSolves[idx]?.id)
       );
       setCompRoundSaved(true);
@@ -341,10 +369,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
           ao5: compMetrics.ao5 ?? null,
           sb: compMetrics.sb,
           completedAt: Date.now(),
+          event,
         });
       }
     }
-  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compRounds, compSolves, mode, onAddCompRound]);
+  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compSolves, event, eventCompRounds, mode, onAddCompRound]);
 
   const clearTimers = useCallback(() => {
     if (holdTimeoutRef.current !== null) {
@@ -432,11 +461,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setElapsedMs(0);
     setJustHitPb(false);
     setJustHitAo5Pb(false);
-    setScramble(drawNextWcaScramble());
+    setScramble(drawNextWcaScramble(event));
     setPhaseSync('idle');
     setCancelledNotice(true);
     window.setTimeout(() => setCancelledNotice(false), 2200);
-  }, [clearTimers, resetHandPointers, setPhaseSync]);
+  }, [clearTimers, event, resetHandPointers, setPhaseSync]);
 
   const stopSolve = useCallback(() => {
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
@@ -456,13 +485,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
       scramble: scrambleRef.current,
       createdAt: Date.now(),
       mode,
+      event,
     };
 
     if (mode === 'competition') {
       if (compSolves.length === 4) {
         const nextRound = [...compSolves, newSolve];
         const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
-        const prevValidAo5s = compRounds
+        const prevValidAo5s = eventCompRounds
           .map((r) => r.ao5)
           .filter((v): v is number => v !== null && Number.isFinite(v));
         const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
@@ -493,11 +523,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
     inspectionStartRef.current = 0;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
-    setScramble(drawNextWcaScramble());
+    setScramble(drawNextWcaScramble(event));
   }, [
     clearTimers,
-    compRounds,
     compSolves,
+    event,
+    eventCompRounds,
     mode,
     modeSolves,
     onAddSolve,
@@ -630,12 +661,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setElapsedMs(0);
     setJustHitPb(false);
     setJustHitAo5Pb(false);
-    setScramble(drawNextWcaScramble());
+    setScramble(drawNextWcaScramble(event));
   };
 
   const handleNextScramble = () => {
     if (phase === 'running') return;
-    setScramble(drawNextWcaScramble());
+    setScramble(drawNextWcaScramble(event));
   };
 
   const handleCopyScramble = async () => {
@@ -818,31 +849,56 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
       )}
 
-      {/* Mode Switcher */}
+      {/* Mode & Event Switcher */}
       <div className="mode-bar">
-        <div className="mode-switch" role="tablist" aria-label="計時模式">
-          <button
-            id="mode-competition"
-            type="button"
-            role="tab"
-            aria-selected={mode === 'competition'}
-            className={`mode-switch__btn ${mode === 'competition' ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => setMode('competition')}
-          >
-            <Trophy size={14} />
-            <span>比賽模式 (Ao5 / SB)</span>
-          </button>
-          <button
-            id="mode-practice"
-            type="button"
-            role="tab"
-            aria-selected={mode === 'practice'}
-            className={`mode-switch__btn ${mode === 'practice' ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => setMode('practice')}
-          >
-            <TimerIcon size={14} />
-            <span>自由練習</span>
-          </button>
+        <div className="mode-bar__left">
+          <div className="mode-switch" role="tablist" aria-label="魔方項目">
+            <button
+              id="event-3x3"
+              type="button"
+              role="tab"
+              aria-selected={event === '3x3'}
+              className={`mode-switch__btn ${event === '3x3' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => onChangeEvent('3x3')}
+            >
+              <span>3×3</span>
+            </button>
+            <button
+              id="event-2x2"
+              type="button"
+              role="tab"
+              aria-selected={event === '2x2'}
+              className={`mode-switch__btn ${event === '2x2' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => onChangeEvent('2x2')}
+            >
+              <span>2×2</span>
+            </button>
+          </div>
+
+          <div className="mode-switch" role="tablist" aria-label="計時模式">
+            <button
+              id="mode-competition"
+              type="button"
+              role="tab"
+              aria-selected={mode === 'competition'}
+              className={`mode-switch__btn ${mode === 'competition' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => setMode('competition')}
+            >
+              <Trophy size={14} />
+              <span>比賽模式 (Ao5 / SB)</span>
+            </button>
+            <button
+              id="mode-practice"
+              type="button"
+              role="tab"
+              aria-selected={mode === 'practice'}
+              className={`mode-switch__btn ${mode === 'practice' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => setMode('practice')}
+            >
+              <TimerIcon size={14} />
+              <span>自由練習</span>
+            </button>
+          </div>
         </div>
 
         {mode === 'competition' && (
@@ -1027,7 +1083,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
       {/* Scramble bar */}
       <div className="scramble-card">
         <div className="scramble-card__header">
-          <span className="scramble-card__label">3×3×3 WCA 打亂公式</span>
+          <span className="scramble-card__label">
+            {event === '2x2' ? '2×2×2 WCA 打亂公式' : '3×3×3 WCA 打亂公式'}
+          </span>
           <div className="scramble-card__actions">
             {mode === 'practice' && (
               <button
@@ -1275,7 +1333,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       {settings.showScramblePreview && !isZenFullscreen && (
         <div className="scramble-whitespace-row">
           <div className="scramble-whitespace-box">
-            <ScramblePreview scramble={scramble} />
+            <ScramblePreview scramble={scramble} event={event} />
           </div>
         </div>
       )}

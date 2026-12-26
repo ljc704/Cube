@@ -493,61 +493,68 @@ export const CubeDiagram: React.FC<DiagramProps> = React.memo(({ algorithm, size
 CubeDiagram.displayName = 'CubeDiagram';
 
 /**
- * Crisp csTimer-style 2D unfolded cube net for visualizing the current WCA scramble.
+ * Crisp csTimer-style 2D unfolded cube net for visualizing the current WCA scramble (3x3 or 2x2).
  */
-export const ScramblePreview: React.FC<{ scramble: string }> = React.memo(({ scramble }) => {
-  const state = useMemo(() => applyAlgorithm(scramble), [scramble]);
+const CORNER_INDICES_2X2 = [0, 2, 6, 8] as const;
 
-  const faces: Array<{ offset: number; gx: number; gy: number }> = [
-    { offset: 0, gx: 1, gy: 0 },  // U
-    { offset: 36, gx: 0, gy: 1 }, // L
-    { offset: 18, gx: 1, gy: 1 }, // F
-    { offset: 9, gx: 2, gy: 1 },  // R
-    { offset: 45, gx: 3, gy: 1 }, // B
-    { offset: 27, gx: 1, gy: 2 }, // D
-  ];
+export const ScramblePreview: React.FC<{ scramble: string; event?: '3x3' | '2x2' }> = React.memo(
+  ({ scramble, event = '3x3' }) => {
+    const state = useMemo(() => applyAlgorithm(scramble), [scramble]);
 
-  const cell = 13;
-  const faceSize = 3 * cell;
-  const faceGap = 5;
-  const pad = 2;
-  const totalW = 4 * faceSize + 3 * faceGap + pad * 2;
-  const totalH = 3 * faceSize + 2 * faceGap + pad * 2;
+    const faces: Array<{ offset: number; gx: number; gy: number }> = [
+      { offset: 0, gx: 1, gy: 0 },  // U
+      { offset: 36, gx: 0, gy: 1 }, // L
+      { offset: 18, gx: 1, gy: 1 }, // F
+      { offset: 9, gx: 2, gy: 1 },  // R
+      { offset: 45, gx: 3, gy: 1 }, // B
+      { offset: 27, gx: 1, gy: 2 }, // D
+    ];
 
-  return (
-    <svg
-      width={totalW}
-      height={totalH}
-      viewBox={`0 0 ${totalW} ${totalH}`}
-      aria-label="打亂展開圖"
-    >
-      {faces.map(({ offset, gx, gy }) => {
-        const fx = pad + gx * (faceSize + faceGap);
-        const fy = pad + gy * (faceSize + faceGap);
-        return (
-          <g key={offset}>
-            {Array.from({ length: 9 }).map((_, idx) => {
-              const r = Math.floor(idx / 3);
-              const c = idx % 3;
-              const color = WCA_COLORS[state[offset + idx]];
-              return (
-                <rect
-                  key={idx}
-                  x={fx + c * cell}
-                  y={fy + r * cell}
-                  width={cell}
-                  height={cell}
-                  fill={color}
-                  stroke="#1E293B"
-                  strokeWidth={0.85}
-                />
-              );
-            })}
-          </g>
-        );
-      })}
-    </svg>
-  );
-});
+    const dim = event === '2x2' ? 2 : 3;
+    const faceSize = 39;
+    const cell = faceSize / dim;
+    const faceGap = 5;
+    const pad = 2;
+    const totalW = 4 * faceSize + 3 * faceGap + pad * 2;
+    const totalH = 3 * faceSize + 2 * faceGap + pad * 2;
+
+    return (
+      <svg
+        width={totalW}
+        height={totalH}
+        viewBox={`0 0 ${totalW} ${totalH}`}
+        aria-label={event === '2x2' ? '2×2 打亂展開圖' : '3×3 打亂展開圖'}
+      >
+        {faces.map(({ offset, gx, gy }) => {
+          const fx = pad + gx * (faceSize + faceGap);
+          const fy = pad + gy * (faceSize + faceGap);
+          const stickerIndices =
+            event === '2x2' ? CORNER_INDICES_2X2 : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+          return (
+            <g key={offset}>
+              {stickerIndices.map((sIdx, i) => {
+                const r = Math.floor(i / dim);
+                const c = i % dim;
+                const color = WCA_COLORS[state[offset + sIdx]];
+                return (
+                  <rect
+                    key={sIdx}
+                    x={fx + c * cell}
+                    y={fy + r * cell}
+                    width={cell}
+                    height={cell}
+                    fill={color}
+                    stroke="#1E293B"
+                    strokeWidth={0.85}
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+);
 
 ScramblePreview.displayName = 'ScramblePreview';

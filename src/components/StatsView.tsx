@@ -11,7 +11,14 @@ import {
   Upload,
 } from 'lucide-react';
 import { ALL_CFOP_ALGORITHMS } from '../data/cfop';
-import type { CompRound, Penalty, ProgressMap, SolveMode, SolveRecord } from '../types/cube';
+import type {
+  CompRound,
+  Penalty,
+  ProgressMap,
+  PuzzleEvent,
+  SolveMode,
+  SolveRecord,
+} from '../types/cube';
 import { computeTps, countReconstructionMoves } from '../utils/reconstruction';
 import { generateOverviewShareCard } from '../utils/shareCard';
 import {
@@ -28,6 +35,8 @@ import { SolveDetailModal } from './SolveDetailModal';
 import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
 
 interface StatsViewProps {
+  event: PuzzleEvent;
+  onChangeEvent: (ev: PuzzleEvent) => void;
   solves: SolveRecord[];
   compRounds: CompRound[];
   progress: ProgressMap;
@@ -40,7 +49,7 @@ interface StatsViewProps {
   onTogglePenalty: (id: string, penalty: Penalty) => void;
   onUpdateSolve: (id: string, patch: Partial<SolveRecord>) => void;
   onDeleteSolve: (id: string) => void;
-  onClearSolves: (mode?: SolveMode) => void;
+  onClearSolves: (mode?: SolveMode, event?: PuzzleEvent) => void;
   onExportData: () => void;
   onImportData: (file: File) => Promise<void>;
   onGoToTimer: () => void;
@@ -383,6 +392,8 @@ function formatDateChipLabel(dateKey: string, todayKey: string, yesterdayKey: st
 }
 
 export const StatsView: React.FC<StatsViewProps> = ({
+  event,
+  onChangeEvent,
   solves,
   compRounds,
   progress,
@@ -422,19 +433,29 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   const isCompTab = statsMode === 'competition';
 
+  const eventSolves = useMemo(
+    () => solves.filter((s) => (s.event ?? '3x3') === event),
+    [event, solves]
+  );
+
+  const eventCompRounds = useMemo(
+    () => compRounds.filter((r) => (r.event ?? '3x3') === event),
+    [compRounds, event]
+  );
+
   // Backwards-compatible classification: solves explicitly tagged 'competition'
   // OR legacy solves that belong to a recorded compRound are classified as competition.
   const { practiceSolves, competitionSolves } = useMemo(() => {
-    const compIds = new Set(compRounds.flatMap((r) => r.solves.map((s) => s.id)));
+    const compIds = new Set(eventCompRounds.flatMap((r) => r.solves.map((s) => s.id)));
     const practice: SolveRecord[] = [];
     const competition: SolveRecord[] = [];
-    for (const s of solves) {
+    for (const s of eventSolves) {
       const isComp = s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id));
       if (isComp) competition.push(s);
       else practice.push(s);
     }
     return { practiceSolves: practice, competitionSolves: competition };
-  }, [compRounds, solves]);
+  }, [eventCompRounds, eventSolves]);
 
   const activeSolves = isCompTab ? competitionSolves : practiceSolves;
 
@@ -453,7 +474,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       map.set(k, (map.get(k) ?? 0) + 1);
     }
     if (isCompTab) {
-      for (const r of compRounds) {
+      for (const r of eventCompRounds) {
         const k = toLocalDateKey(r.completedAt);
         if (!map.has(k)) map.set(k, 0);
       }
@@ -461,7 +482,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return Array.from(map.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([key, count]) => ({ key, count }));
-  }, [activeSolves, compRounds, isCompTab]);
+  }, [activeSolves, eventCompRounds, isCompTab]);
 
   const effectiveDate =
     selectedDate !== 'total' && availableDates.some((d) => d.key === selectedDate)
@@ -474,14 +495,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
   }, [activeSolves, effectiveDate]);
 
   const scopedCompRounds = useMemo(() => {
-    if (effectiveDate === 'total') return compRounds;
-    return compRounds.filter((r) => toLocalDateKey(r.completedAt) === effectiveDate);
-  }, [compRounds, effectiveDate]);
+    if (effectiveDate === 'total') return eventCompRounds;
+    return eventCompRounds.filter((r) => toLocalDateKey(r.completedAt) === effectiveDate);
+  }, [effectiveDate, eventCompRounds]);
 
   const stats = useMemo(() => computeSessionStats(scopedSolves), [scopedSolves]);
 
   const { allTimeBestCompAo5, allTimeBestCompSingle } = useMemo(() => {
-    const validAo5s = compRounds
+    const validAo5s = eventCompRounds
       .map((r) => r.ao5)
       .filter((v): v is number => v !== null && Number.isFinite(v));
     const validSingles = competitionSolves
@@ -491,7 +512,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       allTimeBestCompAo5: validAo5s.length > 0 ? Math.min(...validAo5s) : null,
       allTimeBestCompSingle: validSingles.length > 0 ? Math.min(...validSingles) : null,
     };
-  }, [compRounds, competitionSolves]);
+  }, [competitionSolves, eventCompRounds]);
 
   const bestSingleSolve = useMemo(() => {
     if (stats.bestSingle === null) return null;
@@ -658,39 +679,70 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   return (
     <section className="stats-view">
-      {/* Mode Switcher: Practice vs Competition */}
+      {/* Event & Mode Switcher */}
       <div className="mode-bar">
-        <div className="mode-switch" role="tablist" aria-label="成績統計分類">
-          <button
-            id="stats-tab-competition"
-            type="button"
-            role="tab"
-            aria-selected={isCompTab}
-            className={`mode-switch__btn ${isCompTab ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => {
-              setStatsMode('competition');
-              setSelectedSolveId(null);
-            }}
-          >
-            <Trophy size={14} />
-            <span>
-              比賽模式 ({compRounds.length > 0 ? `${compRounds.length} 輪` : `${competitionSolves.length} 轉`})
-            </span>
-          </button>
-          <button
-            id="stats-tab-practice"
-            type="button"
-            role="tab"
-            aria-selected={!isCompTab}
-            className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
-            onClick={() => {
-              setStatsMode('practice');
-              setSelectedSolveId(null);
-            }}
-          >
-            <TimerIcon size={14} />
-            <span>自由練習 ({practiceSolves.length})</span>
-          </button>
+        <div className="mode-bar__left">
+          <div className="mode-switch" role="tablist" aria-label="魔方項目">
+            <button
+              id="stats-event-3x3"
+              type="button"
+              role="tab"
+              aria-selected={event === '3x3'}
+              className={`mode-switch__btn ${event === '3x3' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => {
+                onChangeEvent('3x3');
+                setSelectedSolveId(null);
+              }}
+            >
+              <span>3×3</span>
+            </button>
+            <button
+              id="stats-event-2x2"
+              type="button"
+              role="tab"
+              aria-selected={event === '2x2'}
+              className={`mode-switch__btn ${event === '2x2' ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => {
+                onChangeEvent('2x2');
+                setSelectedSolveId(null);
+              }}
+            >
+              <span>2×2</span>
+            </button>
+          </div>
+
+          <div className="mode-switch" role="tablist" aria-label="成績統計分類">
+            <button
+              id="stats-tab-competition"
+              type="button"
+              role="tab"
+              aria-selected={isCompTab}
+              className={`mode-switch__btn ${isCompTab ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => {
+                setStatsMode('competition');
+                setSelectedSolveId(null);
+              }}
+            >
+              <Trophy size={14} />
+              <span>
+                比賽模式 ({eventCompRounds.length > 0 ? `${eventCompRounds.length} 輪` : `${competitionSolves.length} 轉`})
+              </span>
+            </button>
+            <button
+              id="stats-tab-practice"
+              type="button"
+              role="tab"
+              aria-selected={!isCompTab}
+              className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
+              onClick={() => {
+                setStatsMode('practice');
+                setSelectedSolveId(null);
+              }}
+            >
+              <TimerIcon size={14} />
+              <span>自由練習 ({practiceSolves.length})</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1170,16 +1222,20 @@ export const StatsView: React.FC<StatsViewProps> = ({
       {/* Clear mode solves modal */}
       <ConfirmModal
         open={clearModalOpen}
-        title={isCompTab ? '確定要清空比賽模式成績？' : '確定要清空自由練習成績？'}
+        title={
+          isCompTab
+            ? `確定要清空 ${event === '2x2' ? '2×2' : '3×3'} 比賽模式成績？`
+            : `確定要清空 ${event === '2x2' ? '2×2' : '3×3'} 自由練習成績？`
+        }
         description={
           isCompTab
-            ? `即將永久刪除 ${competitionSolves.length} 筆比賽復原紀錄與 ${compRounds.length} 輪比賽紀錄（不會影響自由練習成績與 CFOP 進度）。`
-            : `即將永久刪除 ${practiceSolves.length} 筆自由練習紀錄（不會影響比賽模式紀錄與 CFOP 進度）。`
+            ? `即將永久刪除 ${competitionSolves.length} 筆 ${event === '2x2' ? '2×2' : '3×3'} 比賽復原紀錄與 ${eventCompRounds.length} 輪比賽紀錄（不會影響其他項目、自由練習或 CFOP 進度）。`
+            : `即將永久刪除 ${practiceSolves.length} 筆 ${event === '2x2' ? '2×2' : '3×3'} 自由練習紀錄（不會影響其他項目、比賽模式或 CFOP 進度）。`
         }
         confirmLabel="確定清空"
         onCancel={() => setClearModalOpen(false)}
         onConfirm={() => {
-          onClearSolves(statsMode);
+          onClearSolves(statsMode, event);
           setClearModalOpen(false);
         }}
       />

@@ -12,6 +12,7 @@ export interface CloudBackupPayload {
   solves: SolveRecord[];
   compRounds: CompRound[];
   activeCompSolveIds?: string[];
+  activeCompSolveIds2x2?: string[];
   progress: ProgressMap;
   settings: AppSettings;
 }

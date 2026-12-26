@@ -156,7 +156,7 @@ export const SolveDetailModal: React.FC<SolveDetailModalProps> = ({
             <p className="recon-scramble-code">{solve.scramble}</p>
           </div>
           <div className="recon-scramble-panel__net">
-            <ScramblePreview scramble={solve.scramble} />
+            <ScramblePreview scramble={solve.scramble} event={solve.event ?? '3x3'} />
           </div>
         </div>
 

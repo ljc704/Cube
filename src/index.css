@@ -3670,3 +3670,13 @@ button.comp-history-row {
   background: var(--amber-soft);
   color: var(--amber);
 }
+
+/* =====================================================================
+   Event (3x3 / 2x2) + Mode Switcher Layout
+   ===================================================================== */
+.mode-bar__left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
