@@ -941,7 +941,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                       <span>
                         SB <strong className="text-green">{formatTime(r.sb)}</strong>
                         {isAllTimeSbOverallPb && (
-                          <span className="comp-pb-pill comp-pb-pill--gold">總 PB</span>
+                          <span className="comp-pb-pill comp-pb-pill--gold">PB</span>
                         )}
                       </span>
                       <span className="comp-history-row__times">

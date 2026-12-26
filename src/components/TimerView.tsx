@@ -1042,7 +1042,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 本輪 SB (單次最佳)
                 {(compPbStatus.isSbNewOverallPb || compPbStatus.isSbTieOverallPb) && (
                   <span className="comp-pb-pill comp-pb-pill--gold">
-                    {compPbStatus.isSbNewOverallPb ? '總 PB' : '追平總 PB'}
+                    {compPbStatus.isSbNewOverallPb ? 'NEW PB' : '追平 PB'}
                   </span>
                 )}
               </span>
@@ -1235,11 +1235,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
           {(justHitPb || justHitAo5Pb) && !isZenFullscreen && !isHolding && !isReady && (
             <div className="pb-badge-row">
-              {justHitPb && (
-                <span className="pb-badge">
-                  {mode === 'competition' ? 'NEW 總 PB！' : 'NEW PB 個人最佳！'}
-                </span>
-              )}
+              {justHitPb && <span className="pb-badge">NEW PB</span>}
               {justHitAo5Pb && <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>}
             </div>
           )}
@@ -1412,7 +1408,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 </strong>
                 {(compPbStatus.isSbNewOverallPb || compPbStatus.isSbTieOverallPb) && (
                   <span className="comp-modal-pb-banner comp-modal-pb-banner--gold">
-                    {compPbStatus.isSbNewOverallPb ? '刷新總 PB！' : '追平總 PB'}
+                    {compPbStatus.isSbNewOverallPb ? 'NEW PB' : '追平 PB'}
                   </span>
                 )}
               </div>
