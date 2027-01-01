@@ -1616,6 +1616,62 @@ export const StatsView: React.FC<StatsViewProps> = ({
         )}
       </div>
 
+      {/* Long-term WCA Averages (Ao12 / Ao25 / Ao50 / Ao100) */}
+      <div className="panel-card long-ao-panel">
+        <div className="panel-card__header">
+          <h2 className="panel-card__title">長週期平均（WCA 5% 去頭去尾）</h2>
+          <span className="panel-card__meta">目前 / 最佳 PB</span>
+        </div>
+        <div className="long-ao-grid">
+          {(
+            [
+              { n: 12, cur: stats.currentAo12, best: stats.bestAo12 },
+              { n: 25, cur: stats.currentAo25, best: stats.bestAo25 },
+              { n: 50, cur: stats.currentAo50, best: stats.bestAo50 },
+              { n: 100, cur: stats.currentAo100, best: stats.bestAo100 },
+            ] as const
+          ).map(({ n, cur, best }) => {
+            const unlocked = scopedSolves.length >= n;
+            const remaining = Math.max(0, n - scopedSolves.length);
+            const bestWin = unlocked && best !== null && best !== undefined ? findBestAoNWindow(scopedSolves, n) : null;
+            return (
+              <button
+                key={n}
+                type="button"
+                disabled={!bestWin}
+                className={`long-ao-card ${bestWin ? 'long-ao-card--clickable' : ''} ${
+                  !unlocked ? 'long-ao-card--locked' : ''
+                }`}
+                onClick={() => {
+                  if (!bestWin) return;
+                  setAvgDetailSpec({
+                    title: `${isCompTab ? '比賽' : '自由練習'}最佳 Ao${n}`,
+                    subtitle: effectiveDate === 'total' ? '全部累計' : scopeLabel,
+                    solveIds: bestWin.map((s) => s.id),
+                    fallbackSolves: bestWin,
+                    isCompetition: false,
+                  });
+                }}
+                title={bestWin ? `點擊檢視最佳 Ao${n} 的 ${n} 轉明細` : undefined}
+              >
+                <div className="long-ao-card__head">
+                  <span className="long-ao-card__label">Ao{n}</span>
+                  {bestWin && <ChevronRight size={13} className="kpi-card__arrow" />}
+                </div>
+                <strong className="long-ao-card__val">
+                  {cur === undefined ? '—' : formatTime(cur)}
+                </strong>
+                <span className="long-ao-card__sub">
+                  {unlocked
+                    ? `最佳：${best === undefined ? '—' : formatTime(best)}`
+                    : `還差 ${remaining} 轉`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Competition rounds history (only inside Competition tab) */}
       {isCompTab && (
         <div className="panel-card">
@@ -1702,69 +1758,75 @@ export const StatsView: React.FC<StatsViewProps> = ({
         </div>
       )}
 
-      {/* Trend chart card */}
-      <div className="panel-card">
-        <div className="panel-card__header">
-          <h2 className="panel-card__title">
-            {isCompTab ? '比賽成績進步曲線' : '自由練習進步曲線'}
-            {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
-          </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="panel-card__meta">共 {scopedSolves.length} 筆紀錄</span>
-            <button
-              id="btn-share-stats-card"
-              type="button"
-              className="btn-secondary"
-              style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-              onClick={() => {
-                generateOverviewShareCard({ solves: scopedSolves, progress }).catch(() => {});
-              }}
-            >
-              <Share2 size={14} />
-              <span>產生戰績分享圖</span>
-            </button>
+      {/* Charts two-column dashboard row */}
+      <div className="stats-two-col">
+        {/* Trend chart card */}
+        <div className="panel-card">
+          <div className="panel-card__header">
+            <h2 className="panel-card__title">
+              {isCompTab ? '比賽成績進步曲線' : '自由練習進步曲線'}
+              {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
+            </h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="panel-card__meta">共 {scopedSolves.length} 筆</span>
+              <button
+                id="btn-share-stats-card"
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                onClick={() => {
+                  generateOverviewShareCard({ solves: scopedSolves, progress }).catch(() => {});
+                }}
+              >
+                <Share2 size={13} />
+                <span>分享戰績圖</span>
+              </button>
+            </div>
           </div>
+          <TrendChart solves={scopedSolves} />
         </div>
-        <TrendChart solves={scopedSolves} />
+
+        {/* 1-second interval distribution chart card */}
+        <div className="panel-card">
+          <div className="panel-card__header">
+            <h2 className="panel-card__title">
+              {isCompTab ? '成績分佈圖（1 秒區間）' : '自由練習分佈圖（1 秒區間）'}
+              {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
+            </h2>
+            <span className="panel-card__meta">有效 {stats.validCount} 次</span>
+          </div>
+          <DistributionChart solves={scopedSolves} />
+        </div>
       </div>
 
-      {/* 1-second interval distribution chart card */}
-      <div className="panel-card">
-        <div className="panel-card__header">
-          <h2 className="panel-card__title">
-            {isCompTab ? '比賽成績分佈圖（1 秒區間）' : '自由練習分佈圖（1 秒區間）'}
-            {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
-          </h2>
-          <span className="panel-card__meta">有效 {stats.validCount} 次</span>
-        </div>
-        <DistributionChart solves={scopedSolves} />
+      {/* Milestones & Peak Analysis two-column dashboard row */}
+      <div className="stats-two-col">
+        {/* PB Evolution Timeline & Sub-X Milestones */}
+        <PbMilestonesCard
+          event={event}
+          isCompTab={isCompTab}
+          solves={activeSolves}
+          compRounds={eventCompRounds}
+          onSelectSolve={(id) => setSelectedSolveId(id)}
+          onSelectAo5={(ev) =>
+            setAvgDetailSpec({
+              title: isCompTab ? '歷史比賽 Ao5 PB' : '歷史自由練習 Ao5 PB',
+              subtitle: new Date(ev.createdAt).toLocaleString('zh-TW', {
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+              solveIds: ev.solves.map((s) => s.id),
+              fallbackSolves: ev.solves,
+              isCompetition: isCompTab,
+            })
+          }
+        />
+
+        {/* Time-of-day & Warm-up Curve Analysis */}
+        <PeakSessionCard solves={activeSolves} />
       </div>
-
-      {/* PB Evolution Timeline & Sub-X Milestones */}
-      <PbMilestonesCard
-        event={event}
-        isCompTab={isCompTab}
-        solves={activeSolves}
-        compRounds={eventCompRounds}
-        onSelectSolve={(id) => setSelectedSolveId(id)}
-        onSelectAo5={(ev) =>
-          setAvgDetailSpec({
-            title: isCompTab ? '歷史比賽 Ao5 PB' : '歷史自由練習 Ao5 PB',
-            subtitle: new Date(ev.createdAt).toLocaleString('zh-TW', {
-              month: '2-digit',
-              day: '2-digit',
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-            solveIds: ev.solves.map((s) => s.id),
-            fallbackSolves: ev.solves,
-            isCompetition: isCompTab,
-          })
-        }
-      />
-
-      {/* Time-of-day & Warm-up Curve Analysis */}
-      <PeakSessionCard solves={activeSolves} />
 
       {/* History list (compact top 5 by default) */}
       <div className="panel-card">

@@ -66,6 +66,26 @@ export interface SessionStats {
   bestAo5: number | null | undefined;
   currentAo12: number | null | undefined;
   bestAo12: number | null | undefined;
+  currentAo25: number | null | undefined;
+  bestAo25: number | null | undefined;
+  currentAo50: number | null | undefined;
+  bestAo50: number | null | undefined;
+  currentAo100: number | null | undefined;
+  bestAo100: number | null | undefined;
+}
+
+function computeBestAoN(solves: SolveRecord[], n: number): number | null | undefined {
+  if (solves.length < n) return undefined;
+  let best: number | null = null;
+  for (let i = 0; i <= solves.length - n; i++) {
+    const ao = calculateAoN(solves.slice(i, i + n), n);
+    if (ao !== null && ao !== undefined) {
+      if (best === null || ao < best) {
+        best = ao;
+      }
+    }
+  }
+  return best;
 }
 
 /**
@@ -94,30 +114,15 @@ export function computeSessionStats(solves: SolveRecord[]): SessionStats {
   const mean = validCount > 0 ? sum / validCount : null;
   const currentAo5 = calculateAoN(solves, 5);
   const currentAo12 = calculateAoN(solves, 12);
+  const currentAo25 = calculateAoN(solves, 25);
+  const currentAo50 = calculateAoN(solves, 50);
+  const currentAo100 = calculateAoN(solves, 100);
 
-  let bestAo5: number | null | undefined = solves.length >= 5 ? null : undefined;
-  if (solves.length >= 5) {
-    for (let i = 0; i <= solves.length - 5; i++) {
-      const ao = calculateAoN(solves.slice(i, i + 5), 5);
-      if (ao !== null && ao !== undefined) {
-        if (bestAo5 === null || bestAo5 === undefined || ao < bestAo5) {
-          bestAo5 = ao;
-        }
-      }
-    }
-  }
-
-  let bestAo12: number | null | undefined = solves.length >= 12 ? null : undefined;
-  if (solves.length >= 12) {
-    for (let i = 0; i <= solves.length - 12; i++) {
-      const ao = calculateAoN(solves.slice(i, i + 12), 12);
-      if (ao !== null && ao !== undefined) {
-        if (bestAo12 === null || bestAo12 === undefined || ao < bestAo12) {
-          bestAo12 = ao;
-        }
-      }
-    }
-  }
+  const bestAo5 = computeBestAoN(solves, 5);
+  const bestAo12 = computeBestAoN(solves, 12);
+  const bestAo25 = computeBestAoN(solves, 25);
+  const bestAo50 = computeBestAoN(solves, 50);
+  const bestAo100 = computeBestAoN(solves, 100);
 
   return {
     count,
@@ -130,5 +135,11 @@ export function computeSessionStats(solves: SolveRecord[]): SessionStats {
     bestAo5,
     currentAo12,
     bestAo12,
+    currentAo25,
+    bestAo25,
+    currentAo50,
+    bestAo50,
+    currentAo100,
+    bestAo100,
   };
 }

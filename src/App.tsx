@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  Check,
   Cloud,
   CloudOff,
   Grid3X3,
-  Moon,
+  Palette,
   RefreshCw,
   Sparkles,
-  Sun,
   Timer,
   X,
 } from 'lucide-react';
@@ -26,6 +26,7 @@ import type {
   PuzzleEvent,
   SolveMode,
   SolveRecord,
+  ThemeName,
 } from './types/cube';
 import {
   downloadBackupWithMeta,
@@ -37,9 +38,25 @@ import {
 import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
 import { calculateAoN, getEffectiveTime } from './utils/stats';
 
+const THEME_OPTIONS: Array<{
+  id: ThemeName;
+  label: string;
+  desc: string;
+  swatch: string;
+  ring: string;
+  themeColor: string;
+}> = [
+  { id: 'light', label: '暖米白', desc: '日間柔和紙感', swatch: '#F7F5F0', ring: '#D6D0C4', themeColor: '#F7F5F0' },
+  { id: 'dark', label: '深曜石', desc: '經典深灰護眼', swatch: '#18181B', ring: '#3F3F46', themeColor: '#111113' },
+  { id: 'oled', label: 'OLED 純黑', desc: '極低發光純黑', swatch: '#000000', ring: '#27272A', themeColor: '#000000' },
+  { id: 'slate', label: '暖石板藍', desc: '低飽和冷灰藍', swatch: '#141B26', ring: '#334155', themeColor: '#0F172A' },
+  { id: 'forest', label: '低對比森綠', desc: '柔和深松綠', swatch: '#131F1A', ring: '#2D4A3E', themeColor: '#0E1713' },
+];
+
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
   inspectionVoice: true,
+  soundEffects: true,
   hideTimeWhileRunning: false,
   theme: 'light',
   showScramblePreview: true,
@@ -74,6 +91,8 @@ export function App() {
   const [kioskLocked, setKioskLocked] = useState(false);
   const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
   const [pwaBannerDismissed, setPwaBannerDismissed] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isFirstRenderRef = useRef(true);
   const skipNextAutoSyncRef = useRef(false);
@@ -133,7 +152,30 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const matched = THEME_OPTIONS.find((t) => t.id === settings.theme);
+    if (meta && matched) {
+      meta.setAttribute('content', matched.themeColor);
+    }
   }, [settings.theme]);
+
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setThemeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [themeMenuOpen]);
 
   const learnedCount = useMemo(
     () => ALL_CFOP_ALGORITHMS.filter((a) => progress[a.id]?.status === 'learned').length,
@@ -546,18 +588,51 @@ export function App() {
               <span>{ghSyncing ? '同步中' : ghConfig ? '已雲端備份' : '雲端備份'}</span>
             </button>
 
-            <button
-              id="btn-theme-toggle"
-              type="button"
-              className="icon-btn"
-              onClick={() =>
-                handleUpdateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })
-              }
-              aria-label="切換深色或淺色模式"
-              title={settings.theme === 'light' ? '切換深色模式' : '切換淺色模式'}
-            >
-              {settings.theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-            </button>
+            <div className="theme-picker" ref={themeMenuRef}>
+              <button
+                id="btn-theme-toggle"
+                type="button"
+                className={`icon-btn ${themeMenuOpen ? 'icon-btn--active' : ''}`}
+                onClick={() => setThemeMenuOpen((prev) => !prev)}
+                aria-label="切換護眼配色主題"
+                aria-expanded={themeMenuOpen}
+                title="切換護眼配色主題"
+              >
+                <Palette size={18} />
+              </button>
+              {themeMenuOpen && (
+                <div className="theme-popover" role="menu" aria-label="配色主題">
+                  <div className="theme-popover__title">護眼配色主題</div>
+                  {THEME_OPTIONS.map((t) => {
+                    const active = settings.theme === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={`theme-option ${active ? 'theme-option--active' : ''}`}
+                        onClick={() => {
+                          handleUpdateSettings({ theme: t.id });
+                          setThemeMenuOpen(false);
+                        }}
+                      >
+                        <span
+                          className="theme-option__swatch"
+                          style={{ background: t.swatch, borderColor: t.ring }}
+                          aria-hidden="true"
+                        />
+                        <span className="theme-option__info">
+                          <strong>{t.label}</strong>
+                          <span>{t.desc}</span>
+                        </span>
+                        {active && <Check size={14} className="theme-option__check" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>

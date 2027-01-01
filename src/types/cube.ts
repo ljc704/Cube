@@ -51,12 +51,29 @@ export interface CompRound {
 
 export type ActiveTab = 'cfop' | 'timer' | 'stats';
 
+export type ThemeName = 'light' | 'dark' | 'oled' | 'slate' | 'forest';
+
+export type TimerStripMetricKey =
+  | 'pb'
+  | 'ao5'
+  | 'ao12'
+  | 'ao25'
+  | 'ao50'
+  | 'ao100'
+  | 'bestAo5'
+  | 'mean'
+  | 'todayMean'
+  | 'todayCount'
+  | 'stdDev'
+  | 'count';
+
 export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
   soundEffects?: boolean;
   hideTimeWhileRunning: boolean;
-  theme: 'light' | 'dark';
+  theme: ThemeName;
   showScramblePreview: boolean;
   activeEvent?: PuzzleEvent;
+  timerStripMetrics?: TimerStripMetricKey[];
 }

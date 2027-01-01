@@ -11,6 +11,7 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
+  Settings,
   Share2,
   Timer as TimerIcon,
   Trash2,
@@ -20,7 +21,14 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AppSettings, CompRound, Penalty, PuzzleEvent, SolveRecord } from '../types/cube';
+import type {
+  AppSettings,
+  CompRound,
+  Penalty,
+  PuzzleEvent,
+  SolveRecord,
+  TimerStripMetricKey,
+} from '../types/cube';
 import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
 import { generateCompShareCard } from '../utils/shareCard';
@@ -44,6 +52,23 @@ import { useOverlayBack } from '../hooks/useHistoryBack';
 
 type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
 type TimerMode = 'practice' | 'competition';
+
+const DEFAULT_STRIP_METRICS: TimerStripMetricKey[] = ['pb', 'ao5', 'ao12', 'count'];
+
+const STRIP_METRIC_OPTIONS: Array<{ key: TimerStripMetricKey; label: string }> = [
+  { key: 'pb', label: '單次最佳 PB' },
+  { key: 'ao5', label: '目前 Ao5' },
+  { key: 'ao12', label: '目前 Ao12' },
+  { key: 'ao25', label: '目前 Ao25' },
+  { key: 'ao50', label: '目前 Ao50' },
+  { key: 'ao100', label: '目前 Ao100' },
+  { key: 'bestAo5', label: '最佳 Ao5' },
+  { key: 'mean', label: '總平均 Avg' },
+  { key: 'todayMean', label: '今日平均' },
+  { key: 'todayCount', label: '今日轉數' },
+  { key: 'stdDev', label: '穩定度 σ' },
+  { key: 'count', label: '完成次數' },
+];
 
 interface TimerViewProps {
   event: PuzzleEvent;
@@ -179,10 +204,39 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const deleteModalOpen = Boolean(deleteTarget);
   const [unlockHolding, setUnlockHolding] = useState(false);
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
+  const [editingStripIdx, setEditingStripIdx] = useState<number | null>(null);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
+  const settingsMenuRef = useRef<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
   const unlockTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!settingsMenuOpen && editingStripIdx === null) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (settingsMenuOpen && settingsMenuRef.current && !settingsMenuRef.current.contains(target)) {
+        setSettingsMenuOpen(false);
+      }
+      if (editingStripIdx !== null && stripRef.current && !stripRef.current.contains(target)) {
+        setEditingStripIdx(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSettingsMenuOpen(false);
+        setEditingStripIdx(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [editingStripIdx, settingsMenuOpen]);
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
   const inspectionPenaltyRef = useRef<Penalty>('none');
@@ -480,6 +534,103 @@ export const TimerView: React.FC<TimerViewProps> = ({
     () => scramble.trim().split(/\s+/).filter(Boolean).length,
     [scramble]
   );
+
+  const latestVsMean = useMemo<{
+    tone: 'fast' | 'slow' | 'even';
+    text: string;
+  } | null>(() => {
+    if (!latestSolve || elapsedMs <= 0 || stats.mean === null || stats.validCount < 2) return null;
+    const eff = getEffectiveTime(latestSolve);
+    if (eff === null) return null;
+    const diff = eff - stats.mean;
+    const absSec = (Math.abs(diff) / 1000).toFixed(2);
+    if (Math.abs(diff) < 30) {
+      return { tone: 'even', text: '與平均持平' };
+    }
+    if (diff < 0) {
+      return { tone: 'fast', text: `比平均快 -${absSec}s` };
+    }
+    return { tone: 'slow', text: `比平均慢 +${absSec}s` };
+  }, [elapsedMs, latestSolve, stats.mean, stats.validCount]);
+
+  const stripMetrics = useMemo<TimerStripMetricKey[]>(() => {
+    const saved = settings.timerStripMetrics;
+    if (Array.isArray(saved) && saved.length === 4) return saved;
+    return DEFAULT_STRIP_METRICS;
+  }, [settings.timerStripMetrics]);
+
+  const getStripMetricDisplay = (key: TimerStripMetricKey): { label: string; value: string } => {
+    switch (key) {
+      case 'pb':
+        return {
+          label: '單次最佳 PB',
+          value: stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—',
+        };
+      case 'ao5':
+        return {
+          label: '目前 Ao5',
+          value: stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5),
+        };
+      case 'ao12':
+        return {
+          label: '目前 Ao12',
+          value: stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12),
+        };
+      case 'ao25':
+        return {
+          label: '目前 Ao25',
+          value: stats.currentAo25 === undefined ? '—' : formatTime(stats.currentAo25),
+        };
+      case 'ao50':
+        return {
+          label: '目前 Ao50',
+          value: stats.currentAo50 === undefined ? '—' : formatTime(stats.currentAo50),
+        };
+      case 'ao100':
+        return {
+          label: '目前 Ao100',
+          value: stats.currentAo100 === undefined ? '—' : formatTime(stats.currentAo100),
+        };
+      case 'bestAo5':
+        return {
+          label: '最佳 Ao5',
+          value: sideMetrics.bestAo5 !== null ? formatTime(sideMetrics.bestAo5) : '—',
+        };
+      case 'mean':
+        return {
+          label: '總平均 Avg',
+          value: stats.mean !== null ? formatTime(stats.mean) : '—',
+        };
+      case 'todayMean':
+        return {
+          label: '今日平均',
+          value: sideMetrics.todayMean !== null ? formatTime(sideMetrics.todayMean) : '—',
+        };
+      case 'todayCount':
+        return {
+          label: '今日轉數',
+          value: String(sideMetrics.todayCount),
+        };
+      case 'stdDev':
+        return {
+          label: '穩定度 σ',
+          value: sideMetrics.stdDevMs !== null ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}` : '—',
+        };
+      case 'count':
+      default:
+        return {
+          label: '完成次數',
+          value: String(stats.count),
+        };
+    }
+  };
+
+  const handleSelectStripMetric = (slotIdx: number, nextKey: TimerStripMetricKey) => {
+    const next = [...stripMetrics];
+    next[slotIdx] = nextKey;
+    onUpdateSettings({ timerStripMetrics: next });
+    setEditingStripIdx(null);
+  };
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
@@ -1225,83 +1376,138 @@ export const TimerView: React.FC<TimerViewProps> = ({
             {event === '2x2' ? '2×2×2 WCA 打亂公式' : '3×3×3 WCA 打亂公式'}
           </span>
           <div className="scramble-card__actions">
-            {mode === 'practice' && (
+            <div className="scramble-settings-wrap" ref={settingsMenuRef}>
               <button
-                id="btn-toggle-inspection"
+                id="btn-timer-settings"
                 type="button"
-                className={`icon-chip ${settings.inspectionEnabled ? 'icon-chip--active' : ''}`}
-                onClick={() => onUpdateSettings({ inspectionEnabled: !settings.inspectionEnabled })}
-                title="15 秒 WCA 觀察倒數"
+                className={`icon-chip ${settingsMenuOpen ? 'icon-chip--active' : ''}`}
+                onClick={() => setSettingsMenuOpen((prev) => !prev)}
+                aria-expanded={settingsMenuOpen}
+                title="計時器設定選單"
               >
-                <TimerIcon size={14} />
-                <span>15s 觀察</span>
+                <Settings size={14} />
+                <span>設定</span>
               </button>
-            )}
-            {effectiveInspection && (
-              <button
-                id="btn-toggle-voice"
-                type="button"
-                className={`icon-chip ${(settings.inspectionVoice ?? true) ? 'icon-chip--active' : ''}`}
-                onClick={() => {
-                  const next = !(settings.inspectionVoice ?? true);
-                  if (next) unlockInspectionAudio();
-                  onUpdateSettings({ inspectionVoice: next });
-                }}
-                title="觀察第 8 秒與第 12 秒發出語音與提示音"
-              >
-                {(settings.inspectionVoice ?? true) ? <Volume2 size={14} /> : <VolumeX size={14} />}
-                <span>8/12s 語音</span>
-              </button>
-            )}
-            <button
-              id="btn-toggle-sfx"
-              type="button"
-              className={`icon-chip ${soundEffectsOn ? 'icon-chip--active' : ''}`}
-              onClick={() => {
-                const next = !soundEffectsOn;
-                if (next) {
-                  unlockTimerSound();
-                  playTimerStopSound();
-                }
-                onUpdateSettings({ soundEffects: next });
-              }}
-              title="起錶、停錶與破 PB 提示音效"
-            >
-              {soundEffectsOn ? <Bell size={14} /> : <BellOff size={14} />}
-              <span>音效</span>
-            </button>
-            <button
-              id="btn-toggle-blind"
-              type="button"
-              className={`icon-chip ${settings.hideTimeWhileRunning ? 'icon-chip--active' : ''}`}
-              onClick={() =>
-                onUpdateSettings({ hideTimeWhileRunning: !settings.hideTimeWhileRunning })
-              }
-              title="計時進行中隱藏跳動秒數，停錶後才顯示成績"
-            >
-              <EyeOff size={14} />
-              <span>隱藏秒數</span>
-            </button>
-            <button
-              id="btn-toggle-kiosk"
-              type="button"
-              className={`icon-chip ${kioskLocked ? 'icon-chip--active' : ''}`}
-              onClick={onToggleKiosk}
-              title="賽場防誤觸專注鎖：隱藏導覽列與設定鈕，只保留純粹計時區"
-            >
-              <Lock size={14} />
-              <span>專注鎖</span>
-            </button>
-            <button
-              id="btn-toggle-preview"
-              type="button"
-              className={`icon-chip ${settings.showScramblePreview ? 'icon-chip--active' : ''}`}
-              onClick={() => onUpdateSettings({ showScramblePreview: !settings.showScramblePreview })}
-              title="顯示或隱藏打亂展開圖"
-            >
-              {settings.showScramblePreview ? <Eye size={14} /> : <EyeOff size={14} />}
-              <span>展開圖</span>
-            </button>
+
+              {settingsMenuOpen && (
+                <div className="scramble-settings-menu" role="menu" aria-label="計時器設定">
+                  {mode === 'practice' && (
+                    <button
+                      id="btn-toggle-inspection"
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={settings.inspectionEnabled}
+                      className={`settings-menu-row ${
+                        settings.inspectionEnabled ? 'settings-menu-row--on' : ''
+                      }`}
+                      onClick={() =>
+                        onUpdateSettings({ inspectionEnabled: !settings.inspectionEnabled })
+                      }
+                    >
+                      <TimerIcon size={15} />
+                      <span className="settings-menu-row__label">15 秒觀察倒數</span>
+                      <span className="settings-switch" aria-hidden="true" />
+                    </button>
+                  )}
+
+                  {effectiveInspection && (
+                    <button
+                      id="btn-toggle-voice"
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={settings.inspectionVoice ?? true}
+                      className={`settings-menu-row ${
+                        (settings.inspectionVoice ?? true) ? 'settings-menu-row--on' : ''
+                      }`}
+                      onClick={() => {
+                        const next = !(settings.inspectionVoice ?? true);
+                        if (next) unlockInspectionAudio();
+                        onUpdateSettings({ inspectionVoice: next });
+                      }}
+                    >
+                      {(settings.inspectionVoice ?? true) ? (
+                        <Volume2 size={15} />
+                      ) : (
+                        <VolumeX size={15} />
+                      )}
+                      <span className="settings-menu-row__label">8 / 12 秒語音提醒</span>
+                      <span className="settings-switch" aria-hidden="true" />
+                    </button>
+                  )}
+
+                  <button
+                    id="btn-toggle-sfx"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={soundEffectsOn}
+                    className={`settings-menu-row ${soundEffectsOn ? 'settings-menu-row--on' : ''}`}
+                    onClick={() => {
+                      const next = !soundEffectsOn;
+                      if (next) {
+                        unlockTimerSound();
+                        playTimerStopSound();
+                      }
+                      onUpdateSettings({ soundEffects: next });
+                    }}
+                  >
+                    {soundEffectsOn ? <Bell size={15} /> : <BellOff size={15} />}
+                    <span className="settings-menu-row__label">停錶與破 PB 音效</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    id="btn-toggle-blind"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.hideTimeWhileRunning}
+                    className={`settings-menu-row ${
+                      settings.hideTimeWhileRunning ? 'settings-menu-row--on' : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateSettings({ hideTimeWhileRunning: !settings.hideTimeWhileRunning })
+                    }
+                  >
+                    <EyeOff size={15} />
+                    <span className="settings-menu-row__label">計時中隱藏秒數</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    id="btn-toggle-preview"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.showScramblePreview}
+                    className={`settings-menu-row ${
+                      settings.showScramblePreview ? 'settings-menu-row--on' : ''
+                    }`}
+                    onClick={() =>
+                      onUpdateSettings({ showScramblePreview: !settings.showScramblePreview })
+                    }
+                  >
+                    {settings.showScramblePreview ? <Eye size={15} /> : <EyeOff size={15} />}
+                    <span className="settings-menu-row__label">顯示打亂展開圖</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    id="btn-toggle-kiosk"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={kioskLocked}
+                    className={`settings-menu-row ${kioskLocked ? 'settings-menu-row--on' : ''}`}
+                    onClick={() => {
+                      onToggleKiosk();
+                      setSettingsMenuOpen(false);
+                    }}
+                  >
+                    <Lock size={15} />
+                    <span className="settings-menu-row__label">賽場防誤觸專注鎖</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
+
             <button
               id="btn-copy-scramble"
               type="button"
@@ -1455,6 +1661,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
           >
             {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
           </div>
+          {latestVsMean && !isZenFullscreen && !isHolding && !isReady && (
+            <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
+              {latestVsMean.text}
+            </span>
+          )}
           {!isZenFullscreen && (
             <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>
               {statusHint}
@@ -1606,30 +1817,50 @@ export const TimerView: React.FC<TimerViewProps> = ({
         )}
       </div>
 
-      {/* Live stats strip */}
-      <div className="timer-stats-strip">
-        <div className="mini-stat">
-          <span className="mini-stat__label">單次最佳 PB</span>
-          <strong className="mini-stat__value">
-            {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
-          </strong>
-        </div>
-        <div className="mini-stat">
-          <span className="mini-stat__label">目前 Ao5</span>
-          <strong className="mini-stat__value">
-            {stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
-          </strong>
-        </div>
-        <div className="mini-stat">
-          <span className="mini-stat__label">目前 Ao12</span>
-          <strong className="mini-stat__value">
-            {stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
-          </strong>
-        </div>
-        <div className="mini-stat">
-          <span className="mini-stat__label">完成次數</span>
-          <strong className="mini-stat__value">{stats.count}</strong>
-        </div>
+      {/* Customizable Live stats strip */}
+      <div className="timer-stats-strip" ref={stripRef}>
+        {stripMetrics.map((metricKey, slotIdx) => {
+          const { label, value } = getStripMetricDisplay(metricKey);
+          const isOpen = editingStripIdx === slotIdx;
+          return (
+            <div key={slotIdx} className="mini-stat-slot">
+              <button
+                id={`btn-strip-slot-${slotIdx}`}
+                type="button"
+                className={`mini-stat mini-stat--clickable ${isOpen ? 'mini-stat--active' : ''}`}
+                onClick={() => setEditingStripIdx((prev) => (prev === slotIdx ? null : slotIdx))}
+                title="點擊自訂此格要顯示的統計指標"
+              >
+                <span className="mini-stat__label">{label}</span>
+                <strong className="mini-stat__value">{value}</strong>
+              </button>
+
+              {isOpen && (
+                <div className="mini-stat-picker" role="menu" aria-label={`自訂第 ${slotIdx + 1} 格指標`}>
+                  <div className="mini-stat-picker__title">選擇顯示指標</div>
+                  <div className="mini-stat-picker__list">
+                    {STRIP_METRIC_OPTIONS.map((opt) => {
+                      const selected = opt.key === metricKey;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          className={`mini-stat-option ${selected ? 'mini-stat-option--active' : ''}`}
+                          onClick={() => handleSelectStripMetric(slotIdx, opt.key)}
+                        >
+                          <span>{opt.label}</span>
+                          {selected && <Check size={13} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Delete Confirmation Modal */}

@@ -69,6 +69,102 @@
   --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
 }
 
+:root[data-theme='oled'] {
+  --bg-canvas: #000000;
+  --bg-chrome: #070709;
+  --bg-card: #0c0d10;
+  --bg-subtle: #15171c;
+  --bg-hover: #1b1e24;
+  --border-subtle: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent-primary: #f4f4f5;
+  --accent-primary-fg: #000000;
+  --focus-ring: rgba(244, 244, 245, 0.4);
+
+  --green: #4ade80;
+  --green-soft: rgba(74, 222, 128, 0.14);
+  --accent: #4ade80;
+  --accent-soft: rgba(74, 222, 128, 0.14);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.15);
+  --red: #f87171;
+  --red-soft: rgba(248, 113, 113, 0.15);
+  --blue: #60a5fa;
+  --blue-soft: rgba(96, 165, 250, 0.15);
+
+  --chart-single: #94a3b8;
+  --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.85);
+}
+
+:root[data-theme='slate'] {
+  --bg-canvas: #0f1722;
+  --bg-chrome: #141e2c;
+  --bg-card: #182334;
+  --bg-subtle: #202e42;
+  --bg-hover: #25364d;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.3);
+
+  --text-primary: #e8eef7;
+  --text-secondary: #b0bfd3;
+  --text-muted: #7f92ac;
+
+  --accent-primary: #e2ecf9;
+  --accent-primary-fg: #0f1722;
+  --focus-ring: rgba(147, 197, 253, 0.45);
+
+  --green: #34d399;
+  --green-soft: rgba(52, 211, 153, 0.14);
+  --accent: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.15);
+  --red: #f87171;
+  --red-soft: rgba(248, 113, 113, 0.15);
+  --blue: #7dd3fc;
+  --blue-soft: rgba(125, 211, 252, 0.15);
+
+  --chart-single: #94a3b8;
+  --shadow-modal: 0 20px 48px rgba(4, 10, 20, 0.65);
+}
+
+:root[data-theme='forest'] {
+  --bg-canvas: #0e1613;
+  --bg-chrome: #131e19;
+  --bg-card: #16241e;
+  --bg-subtle: #1e3028;
+  --bg-hover: #243930;
+  --border-subtle: rgba(167, 215, 190, 0.14);
+  --border-strong: rgba(167, 215, 190, 0.28);
+
+  --text-primary: #e7f2ec;
+  --text-secondary: #aac4b6;
+  --text-muted: #789686;
+
+  --accent-primary: #d9efe3;
+  --accent-primary-fg: #0e1613;
+  --focus-ring: rgba(110, 231, 183, 0.4);
+
+  --green: #6ee7b7;
+  --green-soft: rgba(110, 231, 183, 0.14);
+  --accent: #6ee7b7;
+  --accent-soft: rgba(110, 231, 183, 0.14);
+  --amber: #fcd34d;
+  --amber-soft: rgba(252, 211, 77, 0.14);
+  --red: #fca5a5;
+  --red-soft: rgba(252, 165, 165, 0.14);
+  --blue: #7dd3fc;
+  --blue-soft: rgba(125, 211, 252, 0.14);
+
+  --chart-single: #8fb0a0;
+  --shadow-modal: 0 20px 48px rgba(4, 12, 8, 0.65);
+}
+
 *,
 *::before,
 *::after {
@@ -4342,4 +4438,383 @@ button.comp-history-row {
 .warmup-row__count {
   font-size: 0.7rem;
   color: var(--text-muted);
+}
+
+/* =====================================================================
+   Theme Palette Popover (5 Eye-Care Themes)
+   ===================================================================== */
+.theme-picker {
+  position: relative;
+}
+
+.icon-btn--active {
+  background: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.theme-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 212px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.theme-popover__title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 4px 8px 6px;
+}
+
+.theme-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.theme-option:hover {
+  background: var(--bg-subtle);
+}
+
+.theme-option--active {
+  background: var(--bg-subtle);
+}
+
+.theme-option__swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  flex-shrink: 0;
+}
+
+.theme-option__info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-option__info strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.theme-option__info span {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.theme-option__check {
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+/* =====================================================================
+   Scramble Bar Compact Settings Dropdown Menu
+   ===================================================================== */
+.scramble-settings-wrap {
+  position: relative;
+}
+
+.scramble-settings-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 232px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-menu-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.settings-menu-row:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.settings-menu-row--on {
+  color: var(--text-primary);
+}
+
+.settings-menu-row__label {
+  flex: 1;
+}
+
+.settings-switch {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+  transition: background 160ms ease;
+}
+
+.settings-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--bg-card);
+  transition: transform 160ms ease;
+}
+
+.settings-menu-row--on .settings-switch {
+  background: var(--green);
+}
+
+.settings-menu-row--on .settings-switch::after {
+  transform: translateX(13px);
+}
+
+/* =====================================================================
+   Live +/- vs Mean Pill Under Timer Digits
+   ===================================================================== */
+.timer-diff-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.timer-diff-pill--fast {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.timer-diff-pill--slow {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.timer-diff-pill--even {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+/* =====================================================================
+   Customizable Bottom 4-Stat Strip Picker
+   ===================================================================== */
+.mini-stat-slot {
+  position: relative;
+}
+
+.mini-stat--clickable {
+  width: 100%;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.mini-stat--clickable:hover,
+.mini-stat--active {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.mini-stat-picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 186px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-modal);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mini-stat-picker__title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 4px 8px;
+}
+
+.mini-stat-picker__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.mini-stat-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.mini-stat-option:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.mini-stat-option--active {
+  background: var(--bg-subtle);
+  color: var(--green);
+}
+
+/* =====================================================================
+   Long-Term Averages (Ao12 / Ao25 / Ao50 / Ao100) & 2-Column Dashboard
+   ===================================================================== */
+.long-ao-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .long-ao-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.long-ao-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  color: var(--text-primary);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.long-ao-card--clickable {
+  cursor: pointer;
+}
+
+.long-ao-card--clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.long-ao-card--locked {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.long-ao-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.long-ao-card__label {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.long-ao-card__val {
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.long-ao-card__sub {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.stats-two-col {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (min-width: 1024px) {
+  .stats-two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .stats-two-col .milestone-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stats-two-col .tod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-two-col .warmup-row {
+    grid-template-columns: 98px 1fr 108px;
+    gap: 8px;
+  }
 }
