@@ -40,7 +40,6 @@ import { calculateAoN, getEffectiveTime } from './utils/stats';
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
   inspectionVoice: true,
-  tabletStackmatMode: false,
   hideTimeWhileRunning: false,
   theme: 'light',
   showScramblePreview: true,

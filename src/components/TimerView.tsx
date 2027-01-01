@@ -5,7 +5,6 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Hand,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -56,6 +55,40 @@ interface TimerViewProps {
 }
 
 const HOLD_DELAY_MS = 300;
+
+type Ao5PbTarget =
+  | { kind: 'guaranteed'; prevBestAo5: number }
+  | { kind: 'needed'; neededMs: number; prevBestAo5: number };
+
+function computeAo5PbTarget(
+  fourSolves: SolveRecord[],
+  prevBestAo5: number | null
+): Ao5PbTarget | null {
+  if (fourSolves.length !== 4 || prevBestAo5 === null || !Number.isFinite(prevBestAo5)) {
+    return null;
+  }
+  const vals = fourSolves
+    .map((s) => {
+      const t = getEffectiveTime(s);
+      return t === null ? Infinity : t;
+    })
+    .sort((a, b) => a - b);
+
+  // 2+ DNFs in first 4 solves -> Ao5 is guaranteed DNF
+  if (!Number.isFinite(vals[2])) return null;
+
+  const bpa = (vals[0] + vals[1] + vals[2]) / 3;
+  if (bpa >= prevBestAo5) return null;
+
+  const wpa = Number.isFinite(vals[3]) ? (vals[1] + vals[2] + vals[3]) / 3 : Infinity;
+  if (wpa < prevBestAo5) {
+    return { kind: 'guaranteed', prevBestAo5 };
+  }
+
+  const neededMs = 3 * prevBestAo5 - vals[1] - vals[2];
+  if (!Number.isFinite(neededMs) || neededMs <= 0) return null;
+  return { kind: 'needed', neededMs, prevBestAo5 };
+}
 
 function computeRoundMetrics(roundSolves: SolveRecord[]) {
   const valid = roundSolves
@@ -135,16 +168,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [selectedCompSlot, setSelectedCompSlot] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const deleteModalOpen = Boolean(deleteTarget);
-  const [leftHandDown, setLeftHandDown] = useState(false);
-  const [rightHandDown, setRightHandDown] = useState(false);
   const [unlockHolding, setUnlockHolding] = useState(false);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
   const unlockTimeoutRef = useRef<number | null>(null);
-  const leftPointersRef = useRef<Set<number>>(new Set());
-  const rightPointersRef = useRef<Set<number>>(new Set());
-  const pointerSideRef = useRef<Map<number, 'left' | 'right'>>(new Map());
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
   const inspectionPenaltyRef = useRef<Penalty>('none');
@@ -157,8 +185,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
-
-  const isTabletMode = Boolean(settings.tabletStackmatMode);
 
   const cancelUnlockHold = useCallback(() => {
     if (unlockTimeoutRef.current !== null) {
@@ -191,9 +217,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
   }, []);
 
-  // Keep screen awake on tablets when Stackmat / Kiosk mode is enabled or while inspecting/running
+  // Keep screen awake when Kiosk mode is enabled or while inspecting/running
   useEffect(() => {
-    const shouldWake = isTabletMode || kioskLocked || phase === 'running' || phase === 'inspecting';
+    const shouldWake = kioskLocked || phase === 'running' || phase === 'inspecting';
     if (!shouldWake || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
 
     let lock: WakeLockSentinel | null = null;
@@ -223,7 +249,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         lock.release().catch(() => {});
       }
     };
-  }, [isTabletMode, kioskLocked, phase]);
+  }, [kioskLocked, phase]);
 
   // Suppress mobile/tablet long-press context menu (Back/Reload/Share) & text selection on timer pad
   useEffect(() => {
@@ -351,8 +377,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
       isAo5TiePb,
       isSbNewOverallPb,
       isSbTieOverallPb,
+      prevBestAo5,
     };
   }, [compComplete, compMetrics.ao5, compMetrics.sb, compSolves, eventCompRounds, modeSolves]);
+
+  const ao5PbTarget = useMemo<Ao5PbTarget | null>(() => {
+    if (mode === 'competition') {
+      if (compSolves.length !== 4) return null;
+      return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
+    }
+    if (modeSolves.length < 4) return null;
+    const prevBestAo5 =
+      stats.bestAo5 !== undefined && stats.bestAo5 !== null ? stats.bestAo5 : null;
+    return computeAo5PbTarget(modeSolves.slice(0, 4), prevBestAo5);
+  }, [compPbStatus.prevBestAo5, compSolves, mode, modeSolves, stats.bestAo5]);
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
@@ -444,17 +482,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [effectiveInspection, phase, settings.inspectionVoice]);
 
-  const resetHandPointers = useCallback(() => {
-    leftPointersRef.current.clear();
-    rightPointersRef.current.clear();
-    pointerSideRef.current.clear();
-    setLeftHandDown(false);
-    setRightHandDown(false);
-  }, []);
-
   const cancelTiming = useCallback(() => {
     clearTimers();
-    resetHandPointers();
     inspectionStartRef.current = 0;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
@@ -465,7 +494,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setPhaseSync('idle');
     setCancelledNotice(true);
     window.setTimeout(() => setCancelledNotice(false), 2200);
-  }, [clearTimers, event, resetHandPointers, setPhaseSync]);
+  }, [clearTimers, event, setPhaseSync]);
 
   const stopSolve = useCallback(() => {
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
@@ -724,95 +753,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const handlePadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
-
-    if (!isTabletMode) {
-      beginHold();
-      return;
-    }
-
-    if (compComplete || deleteModalOpen || showCompResultModal) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const side: 'left' | 'right' = e.clientX < rect.left + rect.width / 2 ? 'left' : 'right';
-    pointerSideRef.current.set(e.pointerId, side);
-    if (side === 'left') {
-      leftPointersRef.current.add(e.pointerId);
-      setLeftHandDown(true);
-    } else {
-      rightPointersRef.current.add(e.pointerId);
-      setRightHandDown(true);
-    }
-
-    const bothDown = leftPointersRef.current.size > 0 && rightPointersRef.current.size > 0;
-    const cur = phaseRef.current;
-
-    if (cur === 'running') {
-      // Real Stackmat: both hands slapping down stops the timer
-      if (bothDown) {
-        stopSolve();
-      }
-      return;
-    }
-
-    // Start 15s inspection on first tap if inspection is enabled and we're idle
-    if (effectiveInspection && cur === 'idle') {
-      beginHold();
-      return;
-    }
-
-    // Both hands down starts 300ms hold-to-ready
-    if (bothDown && (cur === 'idle' || cur === 'inspecting')) {
-      beginHold();
-    }
+    beginHold();
   };
 
   const handlePadPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (!isTabletMode) {
-      releaseHold();
-      return;
-    }
-
-    const side = pointerSideRef.current.get(e.pointerId);
-    pointerSideRef.current.delete(e.pointerId);
-    if (side === 'left') {
-      leftPointersRef.current.delete(e.pointerId);
-      setLeftHandDown(leftPointersRef.current.size > 0);
-    } else if (side === 'right') {
-      rightPointersRef.current.delete(e.pointerId);
-      setRightHandDown(rightPointersRef.current.size > 0);
-    }
-
-    const bothDown = leftPointersRef.current.size > 0 && rightPointersRef.current.size > 0;
-    const anyDown = leftPointersRef.current.size > 0 || rightPointersRef.current.size > 0;
-    const cur = phaseRef.current;
-
-    if (cur === 'stopped') {
-      if (!anyDown) setPhaseSync('idle');
-      return;
-    }
-    if (cur === 'holding' && !bothDown) {
-      releaseHold();
-      return;
-    }
-    if (cur === 'ready' && !bothDown) {
-      releaseHold();
-    }
+    releaseHold();
   };
 
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績，已換下一組打亂）';
     if (compComplete) return '本輪 5 轉比賽已完成！可查看結算或開始下一輪比賽';
-    if (isReady) return isTabletMode ? '雙手放開開始計時！' : '放開開始計時！（按 ESC 取消）';
-    if (isHolding) return isTabletMode ? '雙手保持按住...' : '繼續按住...（按 ESC 取消）';
+    if (isReady) return '放開開始計時！（按 ESC 取消）';
+    if (isHolding) return '繼續按住...（按 ESC 取消）';
     if (isRunning) return '點擊任意處或按任意鍵停止 · 按 ESC 取消計時';
     if (isInspecting) return '觀察中 — 長按空白鍵或螢幕開始復原（按 ESC 取消）';
-    if (isTabletMode) {
-      if (leftHandDown && !rightHandDown) return '左手已就位，請放上右手';
-      if (rightHandDown && !leftHandDown) return '右手已就位，請放上左手';
-      return effectiveInspection
-        ? '平板雙手模式：輕點開始 15 秒觀察，雙手同時按住左右感應區起錶、雙手拍下停錶'
-        : '平板雙手模式：雙手同時按住左右感應區蓄力，變綠放開計時、雙手拍下停錶';
-    }
     return effectiveInspection
       ? '按空白鍵或點擊開始 15 秒 WCA 觀察（隨時按 ESC 取消）'
       : '長按空白鍵或下方區域蓄力，變綠後放開計時（按 ESC 取消）';
@@ -1058,6 +1013,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 </strong>
               </div>
             )}
+            {compSolves.length === 4 && ao5PbTarget && (
+              <div className="comp-metric comp-metric--pb-target">
+                <span className="comp-metric__label">
+                  破 Ao5 PB（目前 {formatTime(ao5PbTarget.prevBestAo5)}）
+                </span>
+                <strong className="comp-metric__pb-val">
+                  {ao5PbTarget.kind === 'guaranteed'
+                    ? '已鎖定破 PB！'
+                    : `第 5 轉 < ${formatTime(ao5PbTarget.neededMs)}`}
+                </strong>
+              </div>
+            )}
             <button
               id="btn-new-comp-round"
               type="button"
@@ -1080,7 +1047,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
       )}
 
-      {/* Scramble bar */}
+      {/* Scramble bar + inline 2D scramble net */}
       <div className="scramble-card">
         <div className="scramble-card__header">
           <span className="scramble-card__label">
@@ -1116,19 +1083,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
               </button>
             )}
             <button
-              id="btn-toggle-tablet-stackmat"
-              type="button"
-              className={`icon-chip ${isTabletMode ? 'icon-chip--active' : ''}`}
-              onClick={() => {
-                resetHandPointers();
-                onUpdateSettings({ tabletStackmatMode: !isTabletMode });
-              }}
-              title="模擬 WCA Stackmat 雙手起手／雙手拍停，並保持螢幕恆亮"
-            >
-              <Hand size={14} />
-              <span>雙手平板</span>
-            </button>
-            <button
               id="btn-toggle-blind"
               type="button"
               className={`icon-chip ${settings.hideTimeWhileRunning ? 'icon-chip--active' : ''}`}
@@ -1155,7 +1109,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className={`icon-chip ${settings.showScramblePreview ? 'icon-chip--active' : ''}`}
               onClick={() => onUpdateSettings({ showScramblePreview: !settings.showScramblePreview })}
-              title="顯示或隱藏右下角打亂展開圖"
+              title="顯示或隱藏打亂展開圖"
             >
               {settings.showScramblePreview ? <Eye size={14} /> : <EyeOff size={14} />}
               <span>展開圖</span>
@@ -1182,9 +1136,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
           </div>
         </div>
 
-        <p className="scramble-text" id="current-scramble">
-          {scramble}
-        </p>
+        <div
+          className={`scramble-card__body ${
+            settings.showScramblePreview ? 'scramble-card__body--with-net' : ''
+          }`}
+        >
+          <p className="scramble-text" id="current-scramble">
+            {scramble}
+          </p>
+          {settings.showScramblePreview && (
+            <div className="scramble-card__net">
+              <ScramblePreview scramble={scramble} event={event} />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main interactive timer pad */}
@@ -1196,8 +1161,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
           tabIndex={0}
           aria-label="魔術方塊計時區"
           className={`timer-pad ${isZenFullscreen ? 'timer-pad--running' : ''} ${
-            isTabletMode ? 'timer-pad--stackmat' : ''
-          } ${
             isReady
               ? 'timer-pad--ready'
               : isHolding
@@ -1211,34 +1174,26 @@ export const TimerView: React.FC<TimerViewProps> = ({
           onPointerUp={handlePadPointerEnd}
           onPointerCancel={handlePadPointerEnd}
         >
-          {isTabletMode && !isZenFullscreen && (
-            <div className="stackmat-zones" aria-hidden="true">
-              <div className={`stackmat-hand ${leftHandDown ? 'stackmat-hand--active' : ''}`}>
-                <span className="stackmat-led" />
-                <Hand size={24} className="stackmat-hand__icon stackmat-hand__icon--left" />
-                <span className="stackmat-hand__label">{leftHandDown ? '左手就位' : '左手區'}</span>
+          {(justHitPb || justHitAo5Pb || ao5PbTarget) &&
+            !isZenFullscreen &&
+            !isHolding &&
+            !isReady && (
+              <div className="pb-badge-row">
+                {justHitPb && <span className="pb-badge">NEW PB</span>}
+                {justHitAo5Pb && <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>}
+                {ao5PbTarget && (
+                  <span className="pb-badge pb-badge--target">
+                    {ao5PbTarget.kind === 'guaranteed'
+                      ? mode === 'competition'
+                        ? '本輪已鎖定破 Ao5 PB！'
+                        : '下一把已鎖定破 Ao5 PB！'
+                      : mode === 'competition'
+                        ? `第 5 轉 < ${formatTime(ao5PbTarget.neededMs)} 破 Ao5 PB`
+                        : `下一把 < ${formatTime(ao5PbTarget.neededMs)} 破 Ao5 PB`}
+                  </span>
+                )}
               </div>
-              <div className={`stackmat-hand ${rightHandDown ? 'stackmat-hand--active' : ''}`}>
-                <span className="stackmat-led" />
-                <Hand size={24} className="stackmat-hand__icon" />
-                <span className="stackmat-hand__label">{rightHandDown ? '右手就位' : '右手區'}</span>
-              </div>
-            </div>
-          )}
-
-          {isTabletMode && isZenFullscreen && (
-            <div className="stackmat-zen-leds" aria-hidden="true">
-              <span className={`stackmat-zen-dot ${leftHandDown ? 'stackmat-zen-dot--on' : ''}`} />
-              <span className={`stackmat-zen-dot ${rightHandDown ? 'stackmat-zen-dot--on' : ''}`} />
-            </div>
-          )}
-
-          {(justHitPb || justHitAo5Pb) && !isZenFullscreen && !isHolding && !isReady && (
-            <div className="pb-badge-row">
-              {justHitPb && <span className="pb-badge">NEW PB</span>}
-              {justHitAo5Pb && <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>}
-            </div>
-          )}
+            )}
           <div
             className={`timer-digits ${
               isRunning && settings.hideTimeWhileRunning ? 'timer-digits--blind' : ''
@@ -1324,15 +1279,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <strong className="mini-stat__value">{stats.count}</strong>
         </div>
       </div>
-
-      {/* Clean 2D Scramble Net in bottom-right whitespace (never overlaps timer text) */}
-      {settings.showScramblePreview && !isZenFullscreen && (
-        <div className="scramble-whitespace-row">
-          <div className="scramble-whitespace-box">
-            <ScramblePreview scramble={scramble} event={event} />
-          </div>
-        </div>
-      )}
 
       {/* Delete Confirmation Modal */}
       <ConfirmModal
