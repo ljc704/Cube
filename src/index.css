@@ -2028,11 +2028,18 @@ textarea:focus-visible {
 @media (min-width: 1280px) {
   .scramble-side-card {
     position: absolute;
-    left: calc(100% + 18px);
-    top: 50%;
-    transform: translateY(-50%);
+    left: calc(100% + 16px);
+    top: 0;
     width: 210px;
     padding: 14px 16px;
+    border-radius: var(--radius-lg);
+  }
+}
+
+@media (min-width: 1440px) {
+  .scramble-side-card {
+    left: calc(100% + 18px);
+    width: 228px;
   }
 }
 
@@ -3702,8 +3709,8 @@ button.comp-history-row {
   display: none;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 13px;
-  border-radius: var(--radius-md);
+  padding: 14px 14px;
+  border-radius: var(--radius-lg);
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-sm);
@@ -3714,11 +3721,18 @@ button.comp-history-row {
   .recent-side-card {
     display: flex;
     position: absolute;
-    right: calc(100% + 18px);
-    top: 50%;
-    transform: translateY(-50%);
+    right: calc(100% + 16px);
+    top: 0;
+    bottom: 0;
     width: 210px;
-    max-height: 296px;
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 1440px) {
+  .recent-side-card {
+    right: calc(100% + 18px);
+    width: 228px;
   }
 }
 
@@ -3727,39 +3741,39 @@ button.comp-history-row {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 .recent-side-card__title {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .recent-side-card__count {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
 .recent-side-card__empty {
-  margin: 12px 0;
-  font-size: 0.76rem;
+  margin: auto 0;
+  font-size: 0.78rem;
   color: var(--text-muted);
   text-align: center;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 .recent-side-list {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  overflow-y: auto;
-  padding-right: 2px;
+  gap: 4px;
+  overflow: hidden;
 }
 
 .recent-side-item {

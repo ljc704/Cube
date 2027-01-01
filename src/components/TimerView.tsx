@@ -1485,7 +1485,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               <p className="recent-side-card__empty">完成第一轉後會即時顯示於此</p>
             ) : (
               <div className="recent-side-list">
-                {modeSolves.slice(0, 8).map((sv, idx) => {
+                {modeSolves.slice(0, 5).map((sv, idx) => {
                   const solveNum = modeSolves.length - idx;
                   const eff = getEffectiveTime(sv);
                   const isPb =
