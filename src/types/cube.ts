@@ -24,7 +24,7 @@ export type ProgressMap = Record<string, AlgorithmProgress>;
 
 export type Penalty = 'none' | '+2' | 'DNF';
 
-export type SolveMode = 'practice' | 'competition';
+export type SolveMode = 'competition';
 
 export type PuzzleEvent = '3x3' | '2x2';
 
@@ -38,6 +38,7 @@ export interface SolveRecord {
   event?: PuzzleEvent;
   note?: string;
   reconstruction?: string;
+  inspectionMs?: number;
 }
 
 export interface CompRound {
@@ -78,4 +79,5 @@ export interface AppSettings {
   activeEvent?: PuzzleEvent;
   timerStripMetrics?: TimerStripMetricKey[];
   holdDelayMs?: 0 | 300 | 550;
+  timePrecision?: 2 | 3;
 }

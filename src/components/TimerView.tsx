@@ -17,7 +17,6 @@ import {
   RotateCcw,
   Settings,
   Share2,
-  Timer as TimerIcon,
   Trash2,
   Trophy,
   Volume2,
@@ -58,7 +57,6 @@ import { ScrambleCube3D, ScramblePreview } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
 
 type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
-type TimerMode = 'practice' | 'competition';
 
 const DEFAULT_STRIP_METRICS: TimerStripMetricKey[] = ['pb', 'ao5', 'ao12', 'count'];
 
@@ -190,7 +188,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   onDeleteSolve,
   onRunningChange,
 }) => {
-  const [mode, setMode] = useState<TimerMode>('competition');
   const [compRoundSaved, setCompRoundSaved] = useState(false);
   const [showCompResultModal, setShowCompResultModal] = useState(false);
   const [copiedCompResult, setCopiedCompResult] = useState(false);
@@ -202,6 +199,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [copiedScramble, setCopiedScramble] = useState(false);
   const [justHitPb, setJustHitPb] = useState(false);
   const [justHitAo5Pb, setJustHitAo5Pb] = useState(false);
+  const [stopPop, setStopPop] = useState(false);
   const [cancelledNotice, setCancelledNotice] = useState(false);
   const [selectedCompSlot, setSelectedCompSlot] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
@@ -252,6 +250,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
   }, [editingStripIdx, settingsMenuOpen]);
   const startTimeRef = useRef<number>(0);
   const inspectionStartRef = useRef<number>(0);
+  const inspectionDurationRef = useRef<number | undefined>(undefined);
+  const stopPopTimeoutRef = useRef<number | null>(null);
   const inspectionPenaltyRef = useRef<Penalty>('none');
   const inspectionAlertsRef = useRef<{ s8: boolean; s12: boolean; p2: boolean; dnf: boolean }>({
     s8: false,
@@ -361,13 +361,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     [compRounds, event]
   );
 
-  const modeSolves = useMemo(
-    () =>
-      eventSolves.filter((s) =>
-        mode === 'competition' ? s.mode === 'competition' : s.mode !== 'competition'
-      ),
-    [eventSolves, mode]
-  );
+  const modeSolves = eventSolves;
 
   const stats = useMemo(() => computeSessionStats(modeSolves), [modeSolves]);
 
@@ -378,11 +372,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
       .filter((s): s is SolveRecord => Boolean(s));
   }, [compSolveIds, eventSolves]);
 
-  const latestSolve =
-    mode === 'competition' ? (compSolves[compSolves.length - 1] ?? null) : (modeSolves[0] ?? null);
+  const latestSolve = compSolves[compSolves.length - 1] ?? null;
 
   const compMetrics = useMemo(() => computeRoundMetrics(compSolves), [compSolves]);
-  const compComplete = mode === 'competition' && compSolves.length >= 5;
+  const compComplete = compSolves.length >= 5;
 
   const compPbStatus = useMemo(() => {
     const curIds = new Set(compSolves.map((s) => s.id));
@@ -432,9 +425,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   }, [compComplete, compMetrics.ao5, compMetrics.sb, compSolves, eventCompRounds, modeSolves]);
 
   const ao5PbTarget = useMemo<Ao5PbTarget | null>(() => {
-    if (mode !== 'competition' || compSolves.length !== 4) return null;
+    if (compSolves.length !== 4) return null;
     return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
-  }, [compPbStatus.prevBestAo5, compSolves, mode]);
+  }, [compPbStatus.prevBestAo5, compSolves]);
 
   const sideMetrics = useMemo(() => {
     const now = new Date();
@@ -473,11 +466,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       .map((r) => r.ao5)
       .filter((v): v is number => v !== null && Number.isFinite(v));
     const todayBestAo5 =
-      mode === 'competition'
-        ? todayCompAo5Vals.length > 0
-          ? Math.min(...todayCompAo5Vals)
-          : null
-        : (computeSessionStats(todaySolves).bestAo5 ?? null);
+      todayCompAo5Vals.length > 0 ? Math.min(...todayCompAo5Vals) : null;
 
     let stdDevMs: number | null = null;
     if (validTimes.length >= 2) {
@@ -498,7 +487,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       .map((r) => r.ao5)
       .filter((v): v is number => v !== null && Number.isFinite(v));
     const bestCompAo5 = compAo5Vals.length > 0 ? Math.min(...compAo5Vals) : null;
-    const bestAo5 = mode === 'competition' ? bestCompAo5 : (stats.bestAo5 ?? null);
+    const bestAo5 = bestCompAo5;
 
     return {
       todayCount,
@@ -512,7 +501,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       recent5Best,
       recent5Worst,
     };
-  }, [eventCompRounds, mode, modeSolves, stats.bestAo5]);
+  }, [eventCompRounds, modeSolves]);
 
   const scrambleMoves = useMemo(
     () => scramble.trim().split(/\s+/).filter(Boolean),
@@ -679,7 +668,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
-    if (mode === 'competition' && compSolves.length === 5 && !compRoundSaved) {
+    if (compSolves.length === 5 && !compRoundSaved) {
       const alreadyInHistory = eventCompRounds.some(
         (r) => r.solves.length === 5 && r.solves.every((s, idx) => s.id === compSolves[idx]?.id)
       );
@@ -696,7 +685,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         });
       }
     }
-  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compSolves, event, eventCompRounds, mode, onAddCompRound]);
+  }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compSolves, event, eventCompRounds, onAddCompRound]);
 
   const clearJudgeReady = useCallback(() => {
     if (judgeReadyTimeoutRef.current !== null) {
@@ -716,6 +705,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.clearTimeout(holdTimeoutRef.current);
       holdTimeoutRef.current = null;
     }
+    if (stopPopTimeoutRef.current !== null) {
+      window.clearTimeout(stopPopTimeoutRef.current);
+      stopPopTimeoutRef.current = null;
+    }
     if (rafRef.current !== null) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -724,7 +717,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   useEffect(() => clearTimers, [clearTimers]);
 
-  const effectiveInspection = mode === 'competition' ? true : settings.inspectionEnabled;
+  const effectiveInspection = true;
 
   useEffect(() => {
     if (phase === 'running') {
@@ -783,11 +776,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const cancelTiming = useCallback(() => {
     clearTimers();
     inspectionStartRef.current = 0;
+    inspectionDurationRef.current = undefined;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
     setElapsedMs(0);
     setJustHitPb(false);
     setJustHitAo5Pb(false);
+    setStopPop(false);
     setScramble(drawNextWcaScramble(event));
     setPhaseSync('idle');
     setCancelledNotice(true);
@@ -801,6 +796,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
     clearTimers();
     setElapsedMs(finalMs);
     setPhaseSync('stopped');
+    setStopPop(true);
+    stopPopTimeoutRef.current = window.setTimeout(() => {
+      stopPopTimeoutRef.current = null;
+      setStopPop(false);
+    }, 340);
 
     const penalty = inspectionPenaltyRef.current;
     const prevBest = stats.bestSingle;
@@ -814,12 +814,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
       penalty,
       scramble: scrambleRef.current,
       createdAt: Date.now(),
-      mode,
+      mode: 'competition',
       event,
+      inspectionMs: inspectionDurationRef.current,
     };
 
     let hitAo5Pb = false;
-    if (mode === 'competition' && compSolves.length === 4) {
+    if (compSolves.length === 4) {
       const nextRound = [...compSolves, newSolve];
       const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
       const prevValidAo5s = eventCompRounds
@@ -842,11 +843,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
 
     onAddSolve(newSolve);
-    if (mode === 'competition') {
-      setCompSolveIds((prev) => (prev.length < 5 ? [...prev, newSolve.id] : prev));
-    }
+    setCompSolveIds((prev) => (prev.length < 5 ? [...prev, newSolve.id] : prev));
 
     inspectionStartRef.current = 0;
+    inspectionDurationRef.current = undefined;
     inspectionPenaltyRef.current = 'none';
     setInspectionElapsedMs(0);
     setScramble(drawNextWcaScramble(event));
@@ -855,7 +855,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
     compSolves,
     event,
     eventCompRounds,
-    mode,
     onAddSolve,
     setCompSolveIds,
     setPhaseSync,
@@ -864,6 +863,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   ]);
 
   const holdDelayMs = settings.holdDelayMs ?? HOLD_DELAY_MS;
+  const timePrecision: 2 | 3 = settings.timePrecision === 3 ? 3 : 2;
   const judgeVoiceOn = settings.judgeVoice ?? true;
 
   const beginHold = useCallback(() => {
@@ -884,6 +884,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       if (settings.inspectionVoice ?? true) unlockInspectionAudio();
       inspectionAlertsRef.current = { s8: false, s12: false, p2: false, dnf: false };
       inspectionStartRef.current = performance.now();
+      inspectionDurationRef.current = undefined;
       inspectionPenaltyRef.current = 'none';
       setInspectionElapsedMs(0);
       setPhaseSync('inspecting');
@@ -934,6 +935,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
       if (holdTimeoutRef.current !== null) {
         window.clearTimeout(holdTimeoutRef.current);
         holdTimeoutRef.current = null;
+      }
+      if (inspectionStartRef.current > 0) {
+        inspectionDurationRef.current = Math.max(
+          0,
+          Math.round(performance.now() - inspectionStartRef.current)
+        );
+      } else {
+        inspectionDurationRef.current = undefined;
       }
       startTimeRef.current = performance.now();
       setElapsedMs(0);
@@ -1255,55 +1264,27 @@ export const TimerView: React.FC<TimerViewProps> = ({
               <span>2×2</span>
             </button>
           </div>
-
-          <div className="mode-switch" role="tablist" aria-label="計時模式">
-            <button
-              id="mode-competition"
-              type="button"
-              role="tab"
-              aria-selected={mode === 'competition'}
-              className={`mode-switch__btn ${mode === 'competition' ? 'mode-switch__btn--active' : ''}`}
-              onClick={() => setMode('competition')}
-            >
-              <Trophy size={14} />
-              <span>比賽模式 (Ao5 / SB)</span>
-            </button>
-            <button
-              id="mode-practice"
-              type="button"
-              role="tab"
-              aria-selected={mode === 'practice'}
-              className={`mode-switch__btn ${mode === 'practice' ? 'mode-switch__btn--active' : ''}`}
-              onClick={() => setMode('practice')}
-            >
-              <TimerIcon size={14} />
-              <span>自由練習</span>
-            </button>
-          </div>
         </div>
 
-        {mode === 'competition' && (
-          <div className="comp-bar-right">
-            <span className="comp-progress-tag">
-              {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · 15s 觀察`}
-            </span>
-            {compComplete && (
-              <button
-                type="button"
-                className="icon-chip icon-chip--active"
-                onClick={() => setShowCompResultModal(true)}
-              >
-                <Trophy size={13} />
-                <span>查看結算</span>
-              </button>
-            )}
-          </div>
-        )}
+        <div className="comp-bar-right">
+          <span className="comp-progress-tag">
+            {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · 15s 觀察`}
+          </span>
+          {compComplete && (
+            <button
+              type="button"
+              className="icon-chip icon-chip--active"
+              onClick={() => setShowCompResultModal(true)}
+            >
+              <Trophy size={13} />
+              <span>查看結算</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Competition Round Panel */}
-      {mode === 'competition' && (
-        <div className="comp-panel">
+      <div className="comp-panel">
           <div className="comp-slots">
             {[0, 1, 2, 3, 4].map((slotIdx) => {
               const sv = compSolves[slotIdx];
@@ -1471,8 +1452,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               )}
             </button>
           </div>
-        </div>
-      )}
+      </div>
 
       {/* Scramble bar */}
       <div className="scramble-card">
@@ -1496,49 +1476,28 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
               {settingsMenuOpen && (
                 <div className="scramble-settings-menu" role="menu" aria-label="計時器設定">
-                  {mode === 'practice' && (
-                    <button
-                      id="btn-toggle-inspection"
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={settings.inspectionEnabled}
-                      className={`settings-menu-row ${
-                        settings.inspectionEnabled ? 'settings-menu-row--on' : ''
-                      }`}
-                      onClick={() =>
-                        onUpdateSettings({ inspectionEnabled: !settings.inspectionEnabled })
-                      }
-                    >
-                      <TimerIcon size={15} />
-                      <span className="settings-menu-row__label">15 秒觀察倒數</span>
-                      <span className="settings-switch" aria-hidden="true" />
-                    </button>
-                  )}
-
-                  {effectiveInspection && (
-                    <button
-                      id="btn-toggle-voice"
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={settings.inspectionVoice ?? true}
-                      className={`settings-menu-row ${
-                        (settings.inspectionVoice ?? true) ? 'settings-menu-row--on' : ''
-                      }`}
-                      onClick={() => {
-                        const next = !(settings.inspectionVoice ?? true);
-                        if (next) unlockInspectionAudio();
-                        onUpdateSettings({ inspectionVoice: next });
-                      }}
-                    >
-                      {(settings.inspectionVoice ?? true) ? (
-                        <Volume2 size={15} />
-                      ) : (
-                        <VolumeX size={15} />
-                      )}
-                      <span className="settings-menu-row__label">8 / 12 秒語音提醒</span>
-                      <span className="settings-switch" aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    id="btn-toggle-voice"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={settings.inspectionVoice ?? true}
+                    className={`settings-menu-row ${
+                      (settings.inspectionVoice ?? true) ? 'settings-menu-row--on' : ''
+                    }`}
+                    onClick={() => {
+                      const next = !(settings.inspectionVoice ?? true);
+                      if (next) unlockInspectionAudio();
+                      onUpdateSettings({ inspectionVoice: next });
+                    }}
+                  >
+                    {(settings.inspectionVoice ?? true) ? (
+                      <Volume2 size={15} />
+                    ) : (
+                      <VolumeX size={15} />
+                    )}
+                    <span className="settings-menu-row__label">8 / 12 秒語音提醒</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
 
                   <button
                     id="btn-toggle-judge"
@@ -1637,6 +1596,30 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  <div className="settings-menu-hold" role="group" aria-label="成績顯示精度">
+                    <span className="settings-menu-hold__label">顯示精度</span>
+                    <div className="settings-hold-pills">
+                      {(
+                        [
+                          { p: 2, label: '0.01s' },
+                          { p: 3, label: '0.001s' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.p}
+                          id={`btn-precision-${opt.p}`}
+                          type="button"
+                          className={`settings-hold-btn ${
+                            timePrecision === opt.p ? 'settings-hold-btn--active' : ''
+                          }`}
+                          onClick={() => onUpdateSettings({ timePrecision: opt.p })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1698,9 +1681,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   <span>今日統計</span>
                 </span>
                 <span className="recent-side-card__count">
-                  {mode === 'competition'
-                    ? `${sideMetrics.todayRoundsCount} 輪`
-                    : `${sideMetrics.todayCount} 轉`}
+                  {sideMetrics.todayRoundsCount} 輪
                 </span>
               </div>
               <div className="side-mini-grid side-mini-grid--bare">
@@ -1736,7 +1717,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   <span>總計 &amp; PB</span>
                 </span>
                 <span className="recent-side-card__count">
-                  {mode === 'competition' ? '比賽' : '練習'}
+                  {eventCompRounds.length} 輪
                 </span>
               </div>
               <div className="side-mini-grid side-mini-grid--bare">
@@ -1813,16 +1794,16 @@ export const TimerView: React.FC<TimerViewProps> = ({
             </span>
           )}
 
-          {(justHitPb || (mode === 'competition' && (justHitAo5Pb || ao5PbTarget))) &&
+          {(justHitPb || justHitAo5Pb || ao5PbTarget) &&
             !isZenFullscreen &&
             !isHolding &&
             !isReady && (
               <div className="pb-badge-row">
                 {justHitPb && <span className="pb-badge">NEW PB</span>}
-                {mode === 'competition' && justHitAo5Pb && (
+                {justHitAo5Pb && (
                   <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>
                 )}
-                {mode === 'competition' && ao5PbTarget && (
+                {ao5PbTarget && (
                   <span className="pb-badge pb-badge--target">
                     {ao5PbTarget.kind === 'guaranteed'
                       ? '本輪已鎖定破 Ao5 PB！'
@@ -1834,12 +1815,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <div
             className={`timer-digits ${
               isRunning && settings.hideTimeWhileRunning ? 'timer-digits--blind' : ''
-            }`}
+            } ${stopPop ? 'timer-digits--pop' : ''}`}
             id="timer-display"
           >
             {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
           </div>
-          {(latestVsMean || latestHistoryRank || hotStreak >= 2) &&
+          {(latestVsMean ||
+            latestHistoryRank ||
+            hotStreak >= 2 ||
+            (elapsedMs > 0 && latestSolve?.inspectionMs !== undefined)) &&
             !isZenFullscreen &&
             !isHolding &&
             !isReady && (
@@ -1847,7 +1831,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 {latestHistoryRank && (
                   <span
                     className={`timer-rank-pill timer-rank-pill--${latestHistoryRank.tone}`}
-                    title={`在目前模式的 ${latestHistoryRank.total} 次有效復原中排第 ${latestHistoryRank.rank} 名`}
+                    title={`在目前 ${latestHistoryRank.total} 次有效復原中排第 ${latestHistoryRank.rank} 名`}
                   >
                     {latestHistoryRank.isTop5 && <Medal size={13} />}
                     <span>{latestHistoryRank.text}</span>
@@ -1856,6 +1840,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 {latestVsMean && (
                   <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
                     {latestVsMean.text}
+                  </span>
+                )}
+                {elapsedMs > 0 && latestSolve?.inspectionMs !== undefined && (
+                  <span
+                    className="timer-insp-pill"
+                    title="本次復原實際使用的 WCA 觀察秒數"
+                  >
+                    觀察 {(latestSolve.inspectionMs / 1000).toFixed(1)}s
                   </span>
                 )}
                 {hotStreak >= 2 && (
@@ -1926,82 +1918,38 @@ export const TimerView: React.FC<TimerViewProps> = ({
               </aside>
             )}
 
-            <aside className="side-info-card" aria-label="即時進度資訊">
-              {mode === 'competition' ? (
-                <>
-                  <div className="recent-side-card__head">
-                    <span className="recent-side-card__title">
-                      <Trophy size={13} />
-                      <span>最近比賽</span>
-                    </span>
-                    <span className="recent-side-card__count">{eventCompRounds.length} 輪</span>
-                  </div>
-                  {eventCompRounds.length === 0 ? (
-                    <p className="side-info-card__empty">完成 5 轉比賽後顯示近 3 輪 Ao5</p>
-                  ) : (
-                    <div className="side-round-list">
-                      {eventCompRounds.slice(0, 3).map((r, idx) => {
-                        const rNum = eventCompRounds.length - idx;
-                        const isBestAo5 =
-                          r.ao5 !== null &&
-                          sideMetrics.bestCompAo5 !== null &&
-                          r.ao5 === sideMetrics.bestCompAo5;
-                        return (
-                          <div key={r.id} className="side-round-row">
-                            <span className="side-round-row__num">R{rNum}</span>
-                            <strong className="side-round-row__ao5">
-                              {formatTime(r.ao5)}
-                            </strong>
-                            {isBestAo5 && <span className="recent-side-row__pb">PB</span>}
-                            <span className="side-round-row__sb">
-                              SB {formatTime(r.sb)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </>
+            <aside className="side-info-card" aria-label="最近比賽紀錄">
+              <div className="recent-side-card__head">
+                <span className="recent-side-card__title">
+                  <Trophy size={13} />
+                  <span>最近比賽</span>
+                </span>
+                <span className="recent-side-card__count">{eventCompRounds.length} 輪</span>
+              </div>
+              {eventCompRounds.length === 0 ? (
+                <p className="side-info-card__empty">完成 5 轉比賽後顯示近 3 輪 Ao5</p>
               ) : (
-                <>
-                  <div className="recent-side-card__head">
-                    <span className="recent-side-card__title">
-                      <TimerIcon size={13} />
-                      <span>近期節奏</span>
-                    </span>
-                    <span className="recent-side-card__count">近 5 轉</span>
-                  </div>
-                  <div className="side-mini-grid side-mini-grid--bare">
-                    <div className="side-mini-cell">
-                      <span className="side-mini-cell__label">目前 Ao5</span>
-                      <strong className="side-mini-cell__val">
-                        {stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
-                      </strong>
-                    </div>
-                    <div className="side-mini-cell">
-                      <span className="side-mini-cell__label">目前 Ao12</span>
-                      <strong className="side-mini-cell__val">
-                        {stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
-                      </strong>
-                    </div>
-                    <div className="side-mini-cell">
-                      <span className="side-mini-cell__label">近 5 最快</span>
-                      <strong className="side-mini-cell__val">
-                        {sideMetrics.recent5Best !== null
-                          ? formatTime(sideMetrics.recent5Best)
-                          : '—'}
-                      </strong>
-                    </div>
-                    <div className="side-mini-cell">
-                      <span className="side-mini-cell__label">穩定度 σ</span>
-                      <strong className="side-mini-cell__val">
-                        {sideMetrics.stdDevMs !== null
-                          ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}`
-                          : '—'}
-                      </strong>
-                    </div>
-                  </div>
-                </>
+                <div className="side-round-list">
+                  {eventCompRounds.slice(0, 3).map((r, idx) => {
+                    const rNum = eventCompRounds.length - idx;
+                    const isBestAo5 =
+                      r.ao5 !== null &&
+                      sideMetrics.bestCompAo5 !== null &&
+                      r.ao5 === sideMetrics.bestCompAo5;
+                    return (
+                      <div key={r.id} className="side-round-row">
+                        <span className="side-round-row__num">R{rNum}</span>
+                        <strong className="side-round-row__ao5">
+                          {formatTime(r.ao5)}
+                        </strong>
+                        {isBestAo5 && <span className="recent-side-row__pb">PB</span>}
+                        <span className="side-round-row__sb">
+                          SB {formatTime(r.sb)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </aside>
           </div>

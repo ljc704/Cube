@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Award,
   Calendar,
   Check,
@@ -8,13 +9,14 @@ import {
   ChevronUp,
   Clock,
   Download,
+  Eye,
   FileText,
   Flag,
   Flame,
   Medal,
   Minus,
+  Scale,
   Share2,
-  Timer as TimerIcon,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -27,7 +29,6 @@ import type {
   Penalty,
   ProgressMap,
   PuzzleEvent,
-  SolveMode,
   SolveRecord,
 } from '../types/cube';
 import { computeTps, countReconstructionMoves } from '../utils/reconstruction';
@@ -48,6 +49,7 @@ import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
 interface StatsViewProps {
   event: PuzzleEvent;
   onChangeEvent: (ev: PuzzleEvent) => void;
+  timePrecision: 2 | 3;
   solves: SolveRecord[];
   compRounds: CompRound[];
   progress: ProgressMap;
@@ -60,7 +62,7 @@ interface StatsViewProps {
   onTogglePenalty: (id: string, penalty: Penalty) => void;
   onUpdateSolve: (id: string, patch: Partial<SolveRecord>) => void;
   onDeleteSolve: (id: string) => void;
-  onClearSolves: (mode?: SolveMode, event?: PuzzleEvent) => void;
+  onClearSolves: (event?: PuzzleEvent) => void;
   onExportData: () => void;
   onImportData: (file: File) => Promise<void>;
   onGoToTimer: () => void;
@@ -594,12 +596,11 @@ interface Ao5PbEvent {
 
 const PbMilestonesCard: React.FC<{
   event: PuzzleEvent;
-  isCompTab: boolean;
   solves: SolveRecord[];
   compRounds: CompRound[];
   onSelectSolve: (solveId: string) => void;
   onSelectAo5: (ev: Ao5PbEvent) => void;
-}> = ({ event, isCompTab, solves, compRounds, onSelectSolve, onSelectAo5 }) => {
+}> = ({ event, solves, compRounds, onSelectSolve, onSelectAo5 }) => {
   const [timelineTab, setTimelineTab] = useState<'single' | 'ao5'>('single');
   const [expandedTimeline, setExpandedTimeline] = useState(false);
 
@@ -625,39 +626,21 @@ const PbMilestonesCard: React.FC<{
   const ao5History = useMemo<Ao5PbEvent[]>(() => {
     let best = Infinity;
     const list: Ao5PbEvent[] = [];
-    if (isCompTab) {
-      const chrono = [...compRounds].reverse();
-      for (const r of chrono) {
-        if (r.ao5 !== null && Number.isFinite(r.ao5) && r.ao5 < best) {
-          list.push({
-            id: r.id,
-            timeMs: r.ao5,
-            deltaMs: best === Infinity ? null : r.ao5 - best,
-            createdAt: r.completedAt,
-            solves: r.solves,
-          });
-          best = r.ao5;
-        }
-      }
-    } else {
-      const chrono = [...solves].reverse();
-      for (let i = 4; i < chrono.length; i++) {
-        const win = chrono.slice(i - 4, i + 1);
-        const ao5 = calculateAoN([...win].reverse(), 5);
-        if (ao5 !== null && ao5 !== undefined && ao5 < best) {
-          list.push({
-            id: `ao5-${win[4].id}`,
-            timeMs: ao5,
-            deltaMs: best === Infinity ? null : ao5 - best,
-            createdAt: win[4].createdAt,
-            solves: win,
-          });
-          best = ao5;
-        }
+    const chrono = [...compRounds].reverse();
+    for (const r of chrono) {
+      if (r.ao5 !== null && Number.isFinite(r.ao5) && r.ao5 < best) {
+        list.push({
+          id: r.id,
+          timeMs: r.ao5,
+          deltaMs: best === Infinity ? null : r.ao5 - best,
+          createdAt: r.completedAt,
+          solves: r.solves,
+        });
+        best = r.ao5;
       }
     }
     return list.reverse();
-  }, [compRounds, isCompTab, solves]);
+  }, [compRounds]);
 
   const bestSingle = singleHistory[0]?.timeMs ?? null;
   const bestAo5 = ao5History[0]?.timeMs ?? null;
@@ -1120,12 +1103,11 @@ interface TopAo5Entry {
 }
 
 const TopHallOfFameCard: React.FC<{
-  isCompTab: boolean;
   solves: SolveRecord[];
   compRounds: CompRound[];
   onSelectSolve: (solveId: string) => void;
   onSelectAo5: (entry: TopAo5Entry) => void;
-}> = ({ isCompTab, solves, compRounds, onSelectSolve, onSelectAo5 }) => {
+}> = ({ solves, compRounds, onSelectSolve, onSelectAo5 }) => {
   const top5Singles = useMemo(() => {
     return solves
       .map((s) => ({ solve: s, eff: getEffectiveTime(s) }))
@@ -1135,48 +1117,19 @@ const TopHallOfFameCard: React.FC<{
   }, [solves]);
 
   const top5Ao5s = useMemo<TopAo5Entry[]>(() => {
-    if (isCompTab) {
-      return compRounds
-        .map((r, idx) => ({ r, roundNum: compRounds.length - idx }))
-        .filter((x) => x.r.ao5 !== null && Number.isFinite(x.r.ao5))
-        .sort((a, b) => (a.r.ao5 as number) - (b.r.ao5 as number) || b.r.completedAt - a.r.completedAt)
-        .slice(0, 5)
-        .map(({ r, roundNum }) => ({
-          id: r.id,
-          ao5: r.ao5 as number,
-          createdAt: r.completedAt,
-          solves: r.solves,
-          label: `比賽第 R${roundNum} 輪`,
-        }));
-    }
-
-    // Practice mode: greedy non-overlapping top 5 Ao5 windows
-    const candidates: Array<{ ao5: number; startIdx: number; win: SolveRecord[] }> = [];
-    for (let i = 0; i <= solves.length - 5; i++) {
-      const slice = solves.slice(i, i + 5);
-      const ao = calculateAoN(slice, 5);
-      if (ao !== null && ao !== undefined) {
-        candidates.push({ ao5: ao, startIdx: i, win: [...slice].reverse() });
-      }
-    }
-    candidates.sort((a, b) => a.ao5 - b.ao5);
-
-    const usedIds = new Set<string>();
-    const picked: TopAo5Entry[] = [];
-    for (const c of candidates) {
-      if (picked.length >= 5) break;
-      if (c.win.some((s) => usedIds.has(s.id))) continue;
-      c.win.forEach((s) => usedIds.add(s.id));
-      picked.push({
-        id: `hof-ao5-${c.win[4].id}`,
-        ao5: c.ao5,
-        createdAt: c.win[4].createdAt,
-        solves: c.win,
-        label: `自由練習 Top ${picked.length + 1} Ao5`,
-      });
-    }
-    return picked;
-  }, [compRounds, isCompTab, solves]);
+    return compRounds
+      .map((r, idx) => ({ r, roundNum: compRounds.length - idx }))
+      .filter((x) => x.r.ao5 !== null && Number.isFinite(x.r.ao5))
+      .sort((a, b) => (a.r.ao5 as number) - (b.r.ao5 as number) || b.r.completedAt - a.r.completedAt)
+      .slice(0, 5)
+      .map(({ r, roundNum }) => ({
+        id: r.id,
+        ao5: r.ao5 as number,
+        createdAt: r.completedAt,
+        solves: r.solves,
+        label: `比賽第 R${roundNum} 輪`,
+      }));
+  }, [compRounds]);
 
   if (top5Singles.length === 0) return null;
 
@@ -1224,9 +1177,7 @@ const TopHallOfFameCard: React.FC<{
           <h3 className="hof-col__title">最速 Ao5 Top 5</h3>
           {top5Ao5s.length === 0 ? (
             <p className="pb-timeline-empty">
-              {isCompTab
-                ? '完成至少 1 輪 5 轉比賽後，會在此排行歷史最速 Ao5。'
-                : '完成至少 5 轉有效復原後，會在此排行不重疊的歷史最速 Ao5。'}
+              完成至少 1 輪 5 轉比賽後，會在此排行歷史最速 Ao5。
             </p>
           ) : (
             <div className="hof-list">
@@ -1255,6 +1206,439 @@ const TopHallOfFameCard: React.FC<{
   );
 };
 
+function computeStdDevMs(values: number[]): number | null {
+  if (values.length < 2) return null;
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / values.length;
+  return Math.sqrt(variance);
+}
+
+interface PeriodBucketStats {
+  count: number;
+  validCount: number;
+  mean: number | null;
+  bestAo5: number | null;
+  penaltyRate: number | null;
+  plus2Count: number;
+  dnfCount: number;
+}
+
+function summarizePeriod(solves: SolveRecord[], rounds: CompRound[]): PeriodBucketStats {
+  const count = solves.length;
+  let plus2Count = 0;
+  let dnfCount = 0;
+  const valid: number[] = [];
+  for (const s of solves) {
+    if (s.penalty === '+2') plus2Count++;
+    if (s.penalty === 'DNF') dnfCount++;
+    const eff = getEffectiveTime(s);
+    if (eff !== null) valid.push(eff);
+  }
+  const mean = valid.length > 0 ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
+  const roundAo5s = rounds
+    .map((r) => r.ao5)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const bestAo5 =
+    roundAo5s.length > 0
+      ? Math.min(...roundAo5s)
+      : (() => {
+          const fallback = computeSessionStats(solves).bestAo5;
+          return fallback === undefined ? null : fallback;
+        })();
+  const penaltyRate = count > 0 ? ((plus2Count + dnfCount) / count) * 100 : null;
+  return { count, validCount: valid.length, mean, bestAo5, penaltyRate, plus2Count, dnfCount };
+}
+
+const PeriodCompareCard: React.FC<{
+  solves: SolveRecord[];
+  compRounds: CompRound[];
+}> = ({ solves, compRounds }) => {
+  const [period, setPeriod] = useState<'week' | 'month'>('week');
+
+  const data = useMemo(() => {
+    const now = new Date();
+    let curStart = 0;
+    let prevStart = 0;
+    let prevEnd = 0;
+    if (period === 'week') {
+      const dow = (now.getDay() + 6) % 7; // Monday = 0
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+      curStart = start.getTime();
+      prevStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 7).getTime();
+      prevEnd = curStart;
+    } else {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      curStart = start.getTime();
+      prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+      prevEnd = curStart;
+    }
+
+    const curSolves = solves.filter((s) => s.createdAt >= curStart);
+    const prevSolves = solves.filter((s) => s.createdAt >= prevStart && s.createdAt < prevEnd);
+    const curRounds = compRounds.filter((r) => r.completedAt >= curStart);
+    const prevRounds = compRounds.filter(
+      (r) => r.completedAt >= prevStart && r.completedAt < prevEnd
+    );
+
+    return {
+      cur: summarizePeriod(curSolves, curRounds),
+      prev: summarizePeriod(prevSolves, prevRounds),
+      curLabel: period === 'week' ? '本週' : '本月',
+      prevLabel: period === 'week' ? '上週' : '上月',
+    };
+  }, [compRounds, period, solves]);
+
+  if (solves.length === 0) return null;
+
+  const renderTimeDelta = (cur: number | null, prev: number | null) => {
+    if (cur === null || prev === null) return <span className="cmp-delta cmp-delta--flat">—</span>;
+    const diff = cur - prev;
+    if (Math.abs(diff) < 10) return <span className="cmp-delta cmp-delta--flat">持平</span>;
+    const sec = (Math.abs(diff) / 1000).toFixed(2);
+    return diff < 0 ? (
+      <span className="cmp-delta cmp-delta--good">快 {sec}s</span>
+    ) : (
+      <span className="cmp-delta cmp-delta--bad">慢 {sec}s</span>
+    );
+  };
+
+  const renderCountDelta = (cur: number, prev: number) => {
+    const diff = cur - prev;
+    if (prev === 0 && cur === 0) return <span className="cmp-delta cmp-delta--flat">—</span>;
+    if (diff === 0) return <span className="cmp-delta cmp-delta--flat">持平</span>;
+    return (
+      <span className={`cmp-delta ${diff > 0 ? 'cmp-delta--good' : 'cmp-delta--flat'}`}>
+        {diff > 0 ? `+${diff}` : diff} 轉
+      </span>
+    );
+  };
+
+  const renderRateDelta = (cur: number | null, prev: number | null) => {
+    if (cur === null || prev === null) return <span className="cmp-delta cmp-delta--flat">—</span>;
+    const diff = cur - prev;
+    if (Math.abs(diff) < 0.5) return <span className="cmp-delta cmp-delta--flat">持平</span>;
+    return diff < 0 ? (
+      <span className="cmp-delta cmp-delta--good">{diff.toFixed(1)}%</span>
+    ) : (
+      <span className="cmp-delta cmp-delta--bad">+{diff.toFixed(1)}%</span>
+    );
+  };
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Scale size={16} /> 週期表現比較
+        </h2>
+        <div className="mini-seg" role="tablist" aria-label="比較週期">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={period === 'week'}
+            className={`mini-seg__btn ${period === 'week' ? 'mini-seg__btn--active' : ''}`}
+            onClick={() => setPeriod('week')}
+          >
+            本週 vs 上週
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={period === 'month'}
+            className={`mini-seg__btn ${period === 'month' ? 'mini-seg__btn--active' : ''}`}
+            onClick={() => setPeriod('month')}
+          >
+            本月 vs 上月
+          </button>
+        </div>
+      </div>
+
+      <div className="period-cmp-grid">
+        <div className="period-cmp-cell">
+          <span className="period-cmp-cell__label">平均 Avg</span>
+          <strong className="period-cmp-cell__val">
+            {data.cur.mean !== null ? formatTime(data.cur.mean) : '—'}
+          </strong>
+          <div className="period-cmp-cell__foot">
+            <span>
+              {data.prevLabel}：{data.prev.mean !== null ? formatTime(data.prev.mean) : '—'}
+            </span>
+            {renderTimeDelta(data.cur.mean, data.prev.mean)}
+          </div>
+        </div>
+
+        <div className="period-cmp-cell">
+          <span className="period-cmp-cell__label">最佳 Ao5</span>
+          <strong className="period-cmp-cell__val">
+            {data.cur.bestAo5 !== null ? formatTime(data.cur.bestAo5) : '—'}
+          </strong>
+          <div className="period-cmp-cell__foot">
+            <span>
+              {data.prevLabel}：{data.prev.bestAo5 !== null ? formatTime(data.prev.bestAo5) : '—'}
+            </span>
+            {renderTimeDelta(data.cur.bestAo5, data.prev.bestAo5)}
+          </div>
+        </div>
+
+        <div className="period-cmp-cell">
+          <span className="period-cmp-cell__label">{data.curLabel}轉數</span>
+          <strong className="period-cmp-cell__val">{data.cur.count}</strong>
+          <div className="period-cmp-cell__foot">
+            <span>
+              {data.prevLabel}：{data.prev.count} 轉
+            </span>
+            {renderCountDelta(data.cur.count, data.prev.count)}
+          </div>
+        </div>
+
+        <div className="period-cmp-cell">
+          <span className="period-cmp-cell__label">+2 / DNF 失誤率</span>
+          <strong className="period-cmp-cell__val">
+            {data.cur.penaltyRate !== null ? `${data.cur.penaltyRate.toFixed(1)}%` : '—'}
+          </strong>
+          <div className="period-cmp-cell__foot">
+            <span>
+              {data.prevLabel}：
+              {data.prev.penaltyRate !== null ? `${data.prev.penaltyRate.toFixed(1)}%` : '—'}
+            </span>
+            {renderRateDelta(data.cur.penaltyRate, data.prev.penaltyRate)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ConsistencyCard: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
+  const analysis = useMemo(() => {
+    const total = solves.length;
+    if (total === 0) return null;
+
+    const plus2 = solves.filter((s) => s.penalty === '+2').length;
+    const dnf = solves.filter((s) => s.penalty === 'DNF').length;
+    const clean = total - plus2 - dnf;
+
+    const cleanPct = (clean / total) * 100;
+    const plus2Pct = (plus2 / total) * 100;
+    const dnfPct = (dnf / total) * 100;
+
+    const allValid = solves
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+    const allStd = computeStdDevMs(allValid);
+
+    const recentSlice = total >= 40 ? solves.slice(0, 20) : solves.slice(0, Math.ceil(total / 2));
+    const earlierSlice = total >= 40 ? solves.slice(20) : solves.slice(Math.ceil(total / 2));
+    const recentValid = recentSlice
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+    const earlierValid = earlierSlice
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+
+    const recentStd = computeStdDevMs(recentValid);
+    const earlierStd = computeStdDevMs(earlierValid);
+    const stdDelta = recentStd !== null && earlierStd !== null ? recentStd - earlierStd : null;
+
+    return {
+      total,
+      clean,
+      plus2,
+      dnf,
+      cleanPct,
+      plus2Pct,
+      dnfPct,
+      allStd,
+      stdDelta,
+      recentCount: recentSlice.length,
+    };
+  }, [solves]);
+
+  if (!analysis) return null;
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Activity size={16} /> 穩定度與失誤分析
+        </h2>
+        <span className="panel-card__meta">共 {analysis.total} 筆</span>
+      </div>
+
+      <div
+        className="consist-bar"
+        role="img"
+        aria-label={`乾淨完成率 ${analysis.cleanPct.toFixed(1)}%`}
+      >
+        {analysis.cleanPct > 0 && (
+          <span
+            className="consist-bar__seg consist-bar__seg--clean"
+            style={{ width: `${analysis.cleanPct}%` }}
+          />
+        )}
+        {analysis.plus2Pct > 0 && (
+          <span
+            className="consist-bar__seg consist-bar__seg--p2"
+            style={{ width: `${analysis.plus2Pct}%` }}
+          />
+        )}
+        {analysis.dnfPct > 0 && (
+          <span
+            className="consist-bar__seg consist-bar__seg--dnf"
+            style={{ width: `${analysis.dnfPct}%` }}
+          />
+        )}
+      </div>
+
+      <div className="consist-grid">
+        <div className="consist-item">
+          <span className="consist-item__label">
+            <i className="consist-dot consist-dot--clean" /> 乾淨無罰
+          </span>
+          <strong>{analysis.cleanPct.toFixed(1)}%</strong>
+          <span className="consist-item__sub">{analysis.clean} 次</span>
+        </div>
+        <div className="consist-item">
+          <span className="consist-item__label">
+            <i className="consist-dot consist-dot--p2" /> +2 罰時率
+          </span>
+          <strong>{analysis.plus2Pct.toFixed(1)}%</strong>
+          <span className="consist-item__sub">{analysis.plus2} 次</span>
+        </div>
+        <div className="consist-item">
+          <span className="consist-item__label">
+            <i className="consist-dot consist-dot--dnf" /> DNF 率
+          </span>
+          <strong>{analysis.dnfPct.toFixed(1)}%</strong>
+          <span className="consist-item__sub">{analysis.dnf} 次</span>
+        </div>
+        <div className="consist-item">
+          <span className="consist-item__label">標準差 σ</span>
+          <strong>
+            {analysis.allStd !== null ? `±${(analysis.allStd / 1000).toFixed(2)}s` : '—'}
+          </strong>
+          <span className="consist-item__sub">
+            {analysis.stdDelta !== null ? (
+              <span className={analysis.stdDelta <= 0 ? 'text-green' : 'text-danger'}>
+                近 {analysis.recentCount} 轉 {analysis.stdDelta <= 0 ? '更穩 ' : '波動↑ '}
+                {(Math.abs(analysis.stdDelta) / 1000).toFixed(2)}s
+              </span>
+            ) : (
+              '累積更多轉數顯示趨勢'
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const InspectionAnalysisCard: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
+  const result = useMemo(() => {
+    const withInsp = solves.filter(
+      (s): s is SolveRecord & { inspectionMs: number } =>
+        typeof s.inspectionMs === 'number' && Number.isFinite(s.inspectionMs)
+    );
+    if (withInsp.length === 0) return null;
+
+    const buckets = [
+      { key: 'fast', label: '快看 (< 8s)', min: 0, max: 8000, solves: [] as SolveRecord[] },
+      { key: 'steady', label: '穩健 (8–12s)', min: 8000, max: 12000, solves: [] as SolveRecord[] },
+      { key: 'late', label: '壓秒 (≥ 12s)', min: 12000, max: Infinity, solves: [] as SolveRecord[] },
+    ];
+    for (const s of withInsp) {
+      const b = buckets.find((bk) => s.inspectionMs >= bk.min && s.inspectionMs < bk.max);
+      if (b) b.solves.push(s);
+    }
+
+    const avgInspMs =
+      withInsp.reduce((acc, s) => acc + s.inspectionMs, 0) / withInsp.length;
+
+    const rows = buckets.map((b) => {
+      const valid = b.solves
+        .map((s) => getEffectiveTime(s))
+        .filter((t): t is number => t !== null);
+      const mean = valid.length > 0 ? valid.reduce((a, c) => a + c, 0) / valid.length : null;
+      return {
+        key: b.key,
+        label: b.label,
+        count: b.solves.length,
+        validCount: valid.length,
+        mean,
+      };
+    });
+
+    const populated = rows.filter((r) => r.mean !== null && r.validCount >= 1);
+    const bestBucket =
+      populated.length >= 2
+        ? populated.reduce((best, cur) =>
+            (cur.mean ?? Infinity) < (best.mean ?? Infinity) ? cur : best
+          )
+        : null;
+
+    return {
+      totalLogged: withInsp.length,
+      avgInspMs,
+      rows,
+      bestBucket,
+    };
+  }, [solves]);
+
+  const maxMean = result ? Math.max(...result.rows.map((r) => r.mean ?? 0), 1) : 1;
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Eye size={16} /> 觀察時間分析
+        </h2>
+        <span className="panel-card__meta">
+          {result
+            ? `已記錄 ${result.totalLogged} 筆 · 平均 ${(result.avgInspMs / 1000).toFixed(1)}s`
+            : '自動記錄每次觀察秒數'}
+        </span>
+      </div>
+
+      {!result ? (
+        <p className="pb-timeline-empty">
+          完成新的比賽復原後，系統會自動記錄你實際使用的觀察秒數，並比較「&lt; 8s / 8–12s / ≥ 12s」的平均成績差異。
+        </p>
+      ) : (
+        <div className="insp-analysis">
+          <div className="insp-rows">
+            {result.rows.map((r) => {
+              const isBest = result.bestBucket?.key === r.key;
+              const pct = r.mean !== null ? Math.max(12, Math.round((r.mean / maxMean) * 100)) : 0;
+              return (
+                <div key={r.key} className={`insp-row ${isBest ? 'insp-row--best' : ''}`}>
+                  <div className="insp-row__head">
+                    <span className="insp-row__label">
+                      {r.label}
+                      {isBest && <span className="insp-best-pill">平均最快</span>}
+                    </span>
+                    <span className="insp-row__val">
+                      <strong>{r.mean !== null ? formatTime(r.mean) : '—'}</strong>
+                      <small>{r.count} 次</small>
+                    </span>
+                  </div>
+                  <div className="insp-bar-track">
+                    {pct > 0 && <span className="insp-bar-fill" style={{ width: `${pct}%` }} />}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {result.bestBucket && (
+            <p className="insp-summary">
+              目前觀察 <strong>{result.bestBucket.label}</strong> 時表現最佳（平均{' '}
+              <strong>{formatTime(result.bestBucket.mean)}</strong>）。
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 function toLocalDateKey(ts: number): string {
   const d = new Date(ts);
   const y = d.getFullYear();
@@ -1276,6 +1660,7 @@ const DEFAULT_VISIBLE_SOLVES = 5;
 export const StatsView: React.FC<StatsViewProps> = ({
   event,
   onChangeEvent,
+  timePrecision,
   solves,
   compRounds,
   progress,
@@ -1293,7 +1678,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onImportData,
   onGoToTimer,
 }) => {
-  const [statsMode, setStatsMode] = useState<SolveMode>('competition');
   const [selectedDate, setSelectedDate] = useState<string>('total');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [clearModalOpen, setClearModalOpen] = useState(false);
@@ -1314,8 +1698,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
     [progress]
   );
 
-  const isCompTab = statsMode === 'competition';
-
   const eventSolves = useMemo(
     () => solves.filter((s) => (s.event ?? '3x3') === event),
     [event, solves]
@@ -1326,21 +1708,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
     [compRounds, event]
   );
 
-  // Backwards-compatible classification: solves explicitly tagged 'competition'
-  // OR legacy solves that belong to a recorded compRound are classified as competition.
-  const { practiceSolves, competitionSolves } = useMemo(() => {
-    const compIds = new Set(eventCompRounds.flatMap((r) => r.solves.map((s) => s.id)));
-    const practice: SolveRecord[] = [];
-    const competition: SolveRecord[] = [];
-    for (const s of eventSolves) {
-      const isComp = s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id));
-      if (isComp) competition.push(s);
-      else practice.push(s);
-    }
-    return { practiceSolves: practice, competitionSolves: competition };
-  }, [eventCompRounds, eventSolves]);
-
-  const activeSolves = isCompTab ? competitionSolves : practiceSolves;
+  const competitionSolves = eventSolves;
+  const activeSolves = eventSolves;
 
   const { todayKey, yesterdayKey } = useMemo(() => {
     const now = Date.now();
@@ -1356,16 +1725,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const k = toLocalDateKey(s.createdAt);
       map.set(k, (map.get(k) ?? 0) + 1);
     }
-    if (isCompTab) {
-      for (const r of eventCompRounds) {
-        const k = toLocalDateKey(r.completedAt);
-        if (!map.has(k)) map.set(k, 0);
-      }
+    for (const r of eventCompRounds) {
+      const k = toLocalDateKey(r.completedAt);
+      if (!map.has(k)) map.set(k, 0);
     }
     return Array.from(map.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([key, count]) => ({ key, count }));
-  }, [activeSolves, eventCompRounds, isCompTab]);
+  }, [activeSolves, eventCompRounds]);
 
   const effectiveDate =
     selectedDate !== 'total' && availableDates.some((d) => d.key === selectedDate)
@@ -1434,17 +1801,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
     return stats.bestAo5;
   }, [bestCompRound, stats.bestAo5]);
 
-  const bestPracticeAo5Window = useMemo(
-    () => findBestAoNWindow(isCompTab ? [] : scopedSolves, 5),
-    [isCompTab, scopedSolves]
-  );
-  const bestPracticeAo12Window = useMemo(
-    () => findBestAoNWindow(isCompTab ? [] : scopedSolves, 12),
-    [isCompTab, scopedSolves]
-  );
   const bestCompRollingAo5Window = useMemo(
-    () => findBestAoNWindow(isCompTab ? scopedSolves : [], 5),
-    [isCompTab, scopedSolves]
+    () => findBestAoNWindow(scopedSolves, 5),
+    [scopedSolves]
   );
 
   const avgDetailData = useMemo<AverageDetailData | null>(() => {
@@ -1495,73 +1854,34 @@ export const StatsView: React.FC<StatsViewProps> = ({
       : formatDateChipLabel(effectiveDate, todayKey, yesterdayKey);
 
   const handleOpenBestAo5 = () => {
-    if (isCompTab) {
-      if (bestCompRound) {
-        setAvgDetailSpec({
-          title: effectiveDate === 'total' ? '最佳比賽 Ao5' : `${scopeLabel} 最佳比賽 Ao5`,
-          subtitle: new Date(bestCompRound.completedAt).toLocaleString('zh-TW', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          solveIds: bestCompRound.solves.map((s) => s.id),
-          fallbackSolves: bestCompRound.solves,
-          isCompetition: true,
-        });
-      } else if (bestCompRollingAo5Window) {
-        setAvgDetailSpec({
-          title: effectiveDate === 'total' ? '最佳比賽 Ao5' : `${scopeLabel} 最佳比賽 Ao5`,
-          solveIds: bestCompRollingAo5Window.map((s) => s.id),
-          fallbackSolves: bestCompRollingAo5Window,
-          isCompetition: true,
-        });
-      }
-    } else if (bestPracticeAo5Window) {
+    if (bestCompRound) {
       setAvgDetailSpec({
-        title: effectiveDate === 'total' ? '最佳自由練習 Ao5' : `${scopeLabel} 最佳 Ao5`,
-        subtitle: new Date(
-          bestPracticeAo5Window[bestPracticeAo5Window.length - 1].createdAt
-        ).toLocaleString('zh-TW', {
+        title: effectiveDate === 'total' ? '最佳比賽 Ao5' : `${scopeLabel} 最佳比賽 Ao5`,
+        subtitle: new Date(bestCompRound.completedAt).toLocaleString('zh-TW', {
           year: 'numeric',
           month: '2-digit',
           day: '2-digit',
           hour: '2-digit',
           minute: '2-digit',
         }),
-        solveIds: bestPracticeAo5Window.map((s) => s.id),
-        fallbackSolves: bestPracticeAo5Window,
-        isCompetition: false,
+        solveIds: bestCompRound.solves.map((s) => s.id),
+        fallbackSolves: bestCompRound.solves,
+        isCompetition: true,
+      });
+    } else if (bestCompRollingAo5Window) {
+      setAvgDetailSpec({
+        title: effectiveDate === 'total' ? '最佳比賽 Ao5' : `${scopeLabel} 最佳比賽 Ao5`,
+        solveIds: bestCompRollingAo5Window.map((s) => s.id),
+        fallbackSolves: bestCompRollingAo5Window,
+        isCompetition: true,
       });
     }
   };
 
-  const handleOpenBestAo12 = () => {
-    if (!bestPracticeAo12Window) return;
-    setAvgDetailSpec({
-      title: effectiveDate === 'total' ? '最佳自由練習 Ao12' : `${scopeLabel} 最佳 Ao12`,
-      subtitle: new Date(
-        bestPracticeAo12Window[bestPracticeAo12Window.length - 1].createdAt
-      ).toLocaleString('zh-TW', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      solveIds: bestPracticeAo12Window.map((s) => s.id),
-      fallbackSolves: bestPracticeAo12Window,
-      isCompetition: false,
-    });
-  };
-
-  const canOpenBestAo5 = isCompTab
-    ? Boolean(bestCompRound || bestCompRollingAo5Window)
-    : Boolean(bestPracticeAo5Window);
+  const canOpenBestAo5 = Boolean(bestCompRound || bestCompRollingAo5Window);
 
   return (
-    <section className="stats-view">
+    <section className="stats-view" data-precision={timePrecision}>
       {/* Event & Mode Switcher */}
       <div className="mode-bar">
         <div className="mode-bar__left">
@@ -1593,41 +1913,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
               }}
             >
               <span>2×2</span>
-            </button>
-          </div>
-
-          <div className="mode-switch" role="tablist" aria-label="成績統計分類">
-            <button
-              id="stats-tab-competition"
-              type="button"
-              role="tab"
-              aria-selected={isCompTab}
-              className={`mode-switch__btn ${isCompTab ? 'mode-switch__btn--active' : ''}`}
-              onClick={() => {
-                setStatsMode('competition');
-                setSelectedSolveId(null);
-                setShowAllSolves(false);
-              }}
-            >
-              <Trophy size={14} />
-              <span>
-                比賽模式 ({eventCompRounds.length > 0 ? `${eventCompRounds.length} 輪` : `${competitionSolves.length} 轉`})
-              </span>
-            </button>
-            <button
-              id="stats-tab-practice"
-              type="button"
-              role="tab"
-              aria-selected={!isCompTab}
-              className={`mode-switch__btn ${!isCompTab ? 'mode-switch__btn--active' : ''}`}
-              onClick={() => {
-                setStatsMode('practice');
-                setSelectedSolveId(null);
-                setShowAllSolves(false);
-              }}
-            >
-              <TimerIcon size={14} />
-              <span>自由練習 ({practiceSolves.length})</span>
             </button>
           </div>
         </div>
@@ -1688,9 +1973,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
           title={bestSingleSolve ? '點擊檢視此最佳單次的打亂展開圖與詳情' : undefined}
         >
           <span className="kpi-card__head">
-            <span className="kpi-card__label">
-              {isCompTab ? '最佳單次 SB / Best' : '單次最佳 PB / Best'}
-            </span>
+            <span className="kpi-card__label">最佳單次 SB / Best</span>
             {bestSingleSolve && <ChevronRight size={14} className="kpi-card__arrow" />}
           </span>
           <strong className="kpi-card__value kpi-card__value--accent">
@@ -1711,14 +1994,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
             {canOpenBestAo5 && <ChevronRight size={14} className="kpi-card__arrow" />}
           </span>
           <strong className="kpi-card__value">
-            {(isCompTab ? bestCompRoundAo5 : stats.bestAo5) === undefined
-              ? '—'
-              : formatTime((isCompTab ? bestCompRoundAo5 : stats.bestAo5) ?? null)}
+            {bestCompRoundAo5 === undefined ? '—' : formatTime(bestCompRoundAo5 ?? null)}
           </strong>
           <span className="kpi-card__sub">
-            {isCompTab
-              ? `最近一輪：${scopedCompRounds[0] ? formatTime(scopedCompRounds[0].ao5) : '—'}`
-              : `目前 Ao5：${stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}`}
+            最近一輪：{scopedCompRounds[0] ? formatTime(scopedCompRounds[0].ao5) : '—'}
           </span>
         </button>
 
@@ -1732,33 +2011,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </span>
         </div>
 
-        {!isCompTab && bestPracticeAo12Window ? (
-          <button
-            type="button"
-            className="kpi-card kpi-card--clickable"
-            onClick={handleOpenBestAo12}
-            title="點擊檢視最佳 Ao12 的 12 轉成績明細"
-          >
-            <span className="kpi-card__head">
-              <span className="kpi-card__label">次數 Count</span>
-              <ChevronRight size={14} className="kpi-card__arrow" />
-            </span>
-            <strong className="kpi-card__value">{scopedSolves.length}</strong>
-            <span className="kpi-card__sub">
-              最佳 Ao12：{stats.bestAo12 === undefined ? '—' : formatTime(stats.bestAo12)}
-            </span>
-          </button>
-        ) : (
-          <div className="kpi-card">
-            <span className="kpi-card__label">次數 Count</span>
-            <strong className="kpi-card__value">{scopedSolves.length}</strong>
-            <span className="kpi-card__sub">
-              {isCompTab
-                ? `完成 ${scopedCompRounds.length} 輪比賽`
-                : `最佳 Ao12：${stats.bestAo12 === undefined ? '—' : formatTime(stats.bestAo12)}`}
-            </span>
-          </div>
-        )}
+        <div className="kpi-card">
+          <span className="kpi-card__label">次數 Count</span>
+          <strong className="kpi-card__value">{scopedSolves.length}</strong>
+          <span className="kpi-card__sub">完成 {scopedCompRounds.length} 輪比賽</span>
+        </div>
       </div>
 
       {/* Long-term WCA Averages (Ao12 / Ao25 / Ao50 / Ao100) */}
@@ -1790,7 +2047,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 onClick={() => {
                   if (!bestWin) return;
                   setAvgDetailSpec({
-                    title: `${isCompTab ? '比賽' : '自由練習'}最佳 Ao${n}`,
+                    title: `最佳 Ao${n}`,
                     subtitle: effectiveDate === 'total' ? '全部累計' : scopeLabel,
                     solveIds: bestWin.map((s) => s.id),
                     fallbackSolves: bestWin,
@@ -1817,9 +2074,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
         </div>
       </div>
 
-      {/* Competition rounds history (only inside Competition tab) */}
-      {isCompTab && (
-        <div className="panel-card">
+      {/* Period Compare (#7) & Consistency / Penalty Analysis (#8) */}
+      <div className="stats-two-col">
+        <PeriodCompareCard solves={activeSolves} compRounds={eventCompRounds} />
+        <ConsistencyCard solves={scopedSolves} />
+      </div>
+
+      {/* Competition rounds history */}
+      <div className="panel-card">
           <div className="panel-card__header">
             <h2 className="panel-card__title comp-title-inline">
               <Trophy size={16} /> 比賽模式紀錄（WCA 5 轉 Ao5 / SB）
@@ -1901,7 +2163,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
             </div>
           )}
         </div>
-      )}
 
       {/* Charts two-column dashboard row */}
       <div className="stats-two-col">
@@ -1909,7 +2170,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
         <div className="panel-card">
           <div className="panel-card__header">
             <h2 className="panel-card__title">
-              {isCompTab ? '比賽成績進步曲線' : '自由練習進步曲線'}
+              比賽成績進步曲線
               {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
             </h2>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -1935,7 +2196,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
         <div className="panel-card">
           <div className="panel-card__header">
             <h2 className="panel-card__title">
-              {isCompTab ? '成績分佈圖（1 秒區間）' : '自由練習分佈圖（1 秒區間）'}
+              成績分佈圖（1 秒區間）
               {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
             </h2>
             <span className="panel-card__meta">有效 {stats.validCount} 次</span>
@@ -1949,13 +2210,12 @@ export const StatsView: React.FC<StatsViewProps> = ({
         {/* PB Evolution Timeline & Sub-X Milestones */}
         <PbMilestonesCard
           event={event}
-          isCompTab={isCompTab}
           solves={activeSolves}
           compRounds={eventCompRounds}
           onSelectSolve={(id) => setSelectedSolveId(id)}
           onSelectAo5={(ev) =>
             setAvgDetailSpec({
-              title: isCompTab ? '歷史比賽 Ao5 PB' : '歷史自由練習 Ao5 PB',
+              title: '歷史比賽 Ao5 PB',
               subtitle: new Date(ev.createdAt).toLocaleString('zh-TW', {
                 month: '2-digit',
                 day: '2-digit',
@@ -1964,7 +2224,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
               }),
               solveIds: ev.solves.map((s) => s.id),
               fallbackSolves: ev.solves,
-              isCompetition: isCompTab,
+              isCompetition: true,
             })
           }
         />
@@ -1973,9 +2233,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
         <PeakSessionCard solves={activeSolves} />
       </div>
 
+      {/* Inspection Time Analysis (#9) */}
+      <InspectionAnalysisCard solves={activeSolves} />
+
       {/* All-Time Top 5 Hall of Fame */}
       <TopHallOfFameCard
-        isCompTab={isCompTab}
         solves={activeSolves}
         compRounds={eventCompRounds}
         onSelectSolve={(id) => setSelectedSolveId(id)}
@@ -1990,7 +2252,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
             }),
             solveIds: entry.solves.map((s) => s.id),
             fallbackSolves: entry.solves,
-            isCompetition: isCompTab,
+            isCompetition: true,
           })
         }
       />
@@ -1999,7 +2261,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       <div className="panel-card">
         <div className="panel-card__header">
           <h2 className="panel-card__title">
-            {isCompTab ? '比賽模式復原紀錄' : '自由練習復原紀錄'}
+            比賽模式復原紀錄
             {effectiveDate !== 'total' ? ` · ${scopeLabel}` : ''}
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -2010,14 +2272,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   : `共 ${scopedSolves.length} 筆`}
               </span>
             )}
-            {(activeSolves.length > 0 || (isCompTab && compRounds.length > 0)) && (
+            {(activeSolves.length > 0 || compRounds.length > 0) && (
               <button
                 id="btn-clear-solves"
                 type="button"
                 className="btn-ghost-sm"
                 onClick={() => setClearModalOpen(true)}
               >
-                {isCompTab ? '清空比賽紀錄' : '清空自由練習'}
+                清空比賽紀錄
               </button>
             )}
           </div>
@@ -2025,11 +2287,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
         {scopedSolves.length === 0 ? (
           <div className="empty-state empty-state--compact">
-            <p>
-              {isCompTab
-                ? '還沒有比賽模式的計時紀錄，完成比賽復原後會獨立統計 SB 與 Ao5。'
-                : '還沒有自由練習的計時紀錄，完成復原後會自動計算 PB、Ao5 與 Ao12。'}
-            </p>
+            <p>還沒有比賽模式的計時紀錄，完成比賽復原後會獨立統計 SB 與 Ao5。</p>
             <button type="button" className="btn-primary" onClick={onGoToTimer}>
               前往計時器開始復原
             </button>
@@ -2077,7 +2335,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           >
                             {formatSolveDisplay(solve)}
                           </strong>
-                          {isBest && <span className="pb-chip">{isCompTab ? 'SB' : 'PB'}</span>}
+                          {isBest && <span className="pb-chip">SB</span>}
                           {solve.reconstruction && (
                             <span className="recon-chip">
                               重建
@@ -2253,23 +2511,15 @@ export const StatsView: React.FC<StatsViewProps> = ({
         }}
       />
 
-      {/* Clear mode solves modal */}
+      {/* Clear solves modal */}
       <ConfirmModal
         open={clearModalOpen}
-        title={
-          isCompTab
-            ? `確定要清空 ${event === '2x2' ? '2×2' : '3×3'} 比賽模式成績？`
-            : `確定要清空 ${event === '2x2' ? '2×2' : '3×3'} 自由練習成績？`
-        }
-        description={
-          isCompTab
-            ? `即將永久刪除 ${competitionSolves.length} 筆 ${event === '2x2' ? '2×2' : '3×3'} 比賽復原紀錄與 ${eventCompRounds.length} 輪比賽紀錄（不會影響其他項目、自由練習或 CFOP 進度）。`
-            : `即將永久刪除 ${practiceSolves.length} 筆 ${event === '2x2' ? '2×2' : '3×3'} 自由練習紀錄（不會影響其他項目、比賽模式或 CFOP 進度）。`
-        }
+        title={`確定要清空 ${event === '2x2' ? '2×2' : '3×3'} 比賽成績？`}
+        description={`即將永久刪除 ${competitionSolves.length} 筆 ${event === '2x2' ? '2×2' : '3×3'} 復原紀錄與 ${eventCompRounds.length} 輪比賽紀錄（不會影響其他項目或 CFOP 進度）。`}
         confirmLabel="確定清空"
         onCancel={() => setClearModalOpen(false)}
         onConfirm={() => {
-          onClearSolves(statsMode, event);
+          onClearSolves(event);
           setClearModalOpen(false);
         }}
       />

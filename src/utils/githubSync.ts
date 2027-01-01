@@ -70,23 +70,20 @@ export function buildLogEntry(
   const compIds = new Set([
     ...rounds.flatMap((r) => r.solves.map((s) => s.id)),
     ...(payload.activeCompSolveIds || []),
+    ...(payload.activeCompSolveIds2x2 || []),
   ]);
   const compSolves = allSolves.filter(
     (s) => s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id))
   );
-  const practiceSolves = allSolves.filter(
-    (s) => !(s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id)))
-  );
-  const practiceStats = computeSessionStats(practiceSolves);
   const compStats = computeSessionStats(compSolves);
   return {
     createdAt: Date.now(),
     source,
     cfopLearned,
-    solveCount: allSolves.length,
+    solveCount: compSolves.length,
     compSolveCount: compSolves.length,
     compRoundCount: rounds.length,
-    bestSingleMs: practiceStats.bestSingle,
+    bestSingleMs: compStats.bestSingle,
     bestCompSbMs: compStats.bestSingle,
   };
 }

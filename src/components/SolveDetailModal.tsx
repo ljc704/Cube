@@ -160,7 +160,7 @@ export const SolveDetailModal: React.FC<SolveDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Live STM & TPS metrics */}
+        {/* Live STM, TPS & Inspection metrics */}
         <div className="recon-metrics">
           <div className="recon-metric-pill">
             <FileText size={14} />
@@ -172,6 +172,12 @@ export const SolveDetailModal: React.FC<SolveDetailModalProps> = ({
             <span>每秒步數 TPS</span>
             <strong>{tps !== null ? `${tps.toFixed(2)} TPS` : '—'}</strong>
           </div>
+          {solve.inspectionMs !== undefined && (
+            <div className="recon-metric-pill">
+              <span>觀察時間</span>
+              <strong>{(solve.inspectionMs / 1000).toFixed(1)}s</strong>
+            </div>
+          )}
         </div>
 
         {/* Reconstruction editor */}

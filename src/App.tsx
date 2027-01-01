@@ -24,7 +24,6 @@ import type {
   Penalty,
   ProgressMap,
   PuzzleEvent,
-  SolveMode,
   SolveRecord,
   ThemeName,
 } from './types/cube';
@@ -36,7 +35,7 @@ import {
   type GithubSyncConfig,
 } from './utils/githubSync';
 import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
-import { calculateAoN, getEffectiveTime } from './utils/stats';
+import { calculateAoN, getEffectiveTime, setDefaultTimePrecision } from './utils/stats';
 
 const THEME_OPTIONS: Array<{
   id: ThemeName;
@@ -54,7 +53,7 @@ const THEME_OPTIONS: Array<{
 ];
 
 const DEFAULT_SETTINGS: AppSettings = {
-  inspectionEnabled: false,
+  inspectionEnabled: true,
   inspectionVoice: true,
   judgeVoice: true,
   soundEffects: true,
@@ -62,6 +61,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   showScramblePreview: true,
   activeEvent: '3x3',
+  timePrecision: 2,
 };
 
 function parseTabFromHash(): ActiveTab {
@@ -85,6 +85,8 @@ export function App() {
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
   const activeEvent: PuzzleEvent = settings.activeEvent ?? '3x3';
+  const timePrecision: 2 | 3 = settings.timePrecision === 3 ? 3 : 2;
+  setDefaultTimePrecision(timePrecision);
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
   const [ghSyncing, setGhSyncing] = useState(false);
   const [cloudToast, setCloudToast] = useState<string | null>(null);
@@ -95,10 +97,31 @@ export function App() {
   const themeMenuRef = useRef<HTMLDivElement | null>(null);
 
   const isFirstRenderRef = useRef(true);
+  const purgedPracticeRef = useRef(false);
   const skipNextAutoSyncRef = useRef(false);
   const lastAutoRestoreCheckRef = useRef(0);
   const ghConfigRef = useRef(ghConfig);
   const localEmptyRef = useRef(false);
+
+  // One-time cleanup: permanently purge any legacy practice-mode solves
+  useEffect(() => {
+    if (purgedPracticeRef.current) return;
+    purgedPracticeRef.current = true;
+    const compIds = new Set<string>([
+      ...compRounds.flatMap((r) => r.solves.map((s) => s.id)),
+      ...activeCompSolveIds,
+      ...activeCompSolveIds2x2,
+    ]);
+    const cleaned = solves
+      .filter((s) => s.mode === 'competition' || (s.mode === undefined && compIds.has(s.id)))
+      .map((s) => (s.mode === 'competition' ? s : { ...s, mode: 'competition' as const }));
+    const changed =
+      cleaned.length !== solves.length ||
+      cleaned.some((s, i) => s.mode !== solves[i]?.mode);
+    if (changed) {
+      setSolves(cleaned);
+    }
+  }, [activeCompSolveIds, activeCompSolveIds2x2, compRounds, setSolves, solves]);
 
   useEffect(() => {
     ghConfigRef.current = ghConfig;
@@ -225,11 +248,13 @@ export function App() {
           ...(restoredActiveIds ?? []),
           ...(restoredActiveIds2x2 ?? []),
         ]);
-        const normalizedSolves: SolveRecord[] = parsed.solves.map((s) =>
-          s.mode === 'competition' || (s.mode === undefined && compSolveIdSet.has(s.id))
-            ? { ...s, mode: 'competition' }
-            : s
-        );
+        const normalizedSolves: SolveRecord[] = parsed.solves
+          .filter(
+            (s) =>
+              s.mode === 'competition' ||
+              (s.mode === undefined && compSolveIdSet.has(s.id))
+          )
+          .map((s) => ({ ...s, mode: 'competition' as const }));
         // Ensure every solve recorded in compRounds is also present in solves
         const existingIds = new Set(normalizedSolves.map((s) => s.id));
         if (restoredRounds) {
@@ -429,46 +454,22 @@ export function App() {
   );
 
   const handleClearSolves = useCallback(
-    (mode?: SolveMode, event?: PuzzleEvent) => {
-      if (!mode && !event) {
+    (event?: PuzzleEvent) => {
+      if (!event) {
         setSolves([]);
         setCompRounds([]);
         setActiveCompSolveIds([]);
         setActiveCompSolveIds2x2([]);
         return;
       }
-      const compSolveIdsAll = new Set([
-        ...compRounds.flatMap((r) => r.solves.map((s) => s.id)),
-        ...activeCompSolveIds,
-        ...activeCompSolveIds2x2,
-      ]);
-      const isCompSolve = (s: SolveRecord) =>
-        s.mode === 'competition' || (s.mode === undefined && compSolveIdsAll.has(s.id));
-      const matchesEvent = (ev?: PuzzleEvent) => !event || (ev ?? '3x3') === event;
+      const matchesEvent = (ev?: PuzzleEvent) => (ev ?? '3x3') === event;
 
-      setSolves((prev) =>
-        prev.filter((s) => {
-          if (!matchesEvent(s.event)) return true;
-          if (!mode) return false;
-          return mode === 'competition' ? !isCompSolve(s) : isCompSolve(s);
-        })
-      );
-
-      if (!mode || mode === 'competition') {
-        setCompRounds((prev) => prev.filter((r) => !matchesEvent(r.event)));
-        if (!event || event === '3x3') setActiveCompSolveIds([]);
-        if (!event || event === '2x2') setActiveCompSolveIds2x2([]);
-      }
+      setSolves((prev) => prev.filter((s) => !matchesEvent(s.event)));
+      setCompRounds((prev) => prev.filter((r) => !matchesEvent(r.event)));
+      if (event === '3x3') setActiveCompSolveIds([]);
+      if (event === '2x2') setActiveCompSolveIds2x2([]);
     },
-    [
-      activeCompSolveIds,
-      activeCompSolveIds2x2,
-      compRounds,
-      setActiveCompSolveIds,
-      setActiveCompSolveIds2x2,
-      setCompRounds,
-      setSolves,
-    ]
+    [setActiveCompSolveIds, setActiveCompSolveIds2x2, setCompRounds, setSolves]
   );
 
   const handleUpdateProgress = useCallback(
@@ -657,6 +658,7 @@ export function App() {
           <StatsView
             event={activeEvent}
             onChangeEvent={(ev) => handleUpdateSettings({ activeEvent: ev })}
+            timePrecision={timePrecision}
             solves={solves}
             compRounds={compRounds}
             progress={progress}

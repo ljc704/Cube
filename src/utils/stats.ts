@@ -6,9 +6,32 @@ export function getEffectiveTime(solve: SolveRecord): number | null {
   return solve.timeMs;
 }
 
-export function formatTime(ms: number | null | undefined, showDNF = true): string {
+let defaultTimePrecision: 2 | 3 = 2;
+
+export function setDefaultTimePrecision(precision: 2 | 3) {
+  defaultTimePrecision = precision === 3 ? 3 : 2;
+}
+
+export function formatTime(
+  ms: number | null | undefined,
+  showDNF = true,
+  precision: 2 | 3 = defaultTimePrecision
+): string {
   if (ms === null || ms === undefined) return showDNF ? 'DNF' : '—';
   if (!Number.isFinite(ms) || ms < 0) return '—';
+
+  if (precision === 3) {
+    const totalMillis = Math.floor(ms);
+    const millis = totalMillis % 1000;
+    const totalSeconds = Math.floor(totalMillis / 1000);
+    const seconds = totalSeconds % 60;
+    const minutes = Math.floor(totalSeconds / 60);
+    const fracStr = String(millis).padStart(3, '0');
+    if (minutes > 0) {
+      return `${minutes}:${String(seconds).padStart(2, '0')}.${fracStr}`;
+    }
+    return `${seconds}.${fracStr}`;
+  }
 
   const totalCentis = Math.floor(ms / 10);
   const centis = totalCentis % 100;
@@ -23,10 +46,13 @@ export function formatTime(ms: number | null | undefined, showDNF = true): strin
   return `${seconds}.${centisStr}`;
 }
 
-export function formatSolveDisplay(solve: SolveRecord): string {
+export function formatSolveDisplay(
+  solve: SolveRecord,
+  precision: 2 | 3 = defaultTimePrecision
+): string {
   if (solve.penalty === 'DNF') return 'DNF';
   const eff = getEffectiveTime(solve);
-  const base = formatTime(eff);
+  const base = formatTime(eff, true, precision);
   return solve.penalty === '+2' ? `${base}+` : base;
 }
 
