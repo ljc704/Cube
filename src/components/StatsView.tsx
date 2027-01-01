@@ -6,9 +6,11 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Clock,
   Download,
   FileText,
   Flag,
+  Flame,
   Minus,
   Share2,
   Timer as TimerIcon,
@@ -858,6 +860,256 @@ const PbMilestonesCard: React.FC<{
   );
 };
 
+const SESSION_GAP_MS = 30 * 60 * 1000;
+
+interface TimeSlotStat {
+  id: string;
+  label: string;
+  range: string;
+  count: number;
+  avgMs: number | null;
+}
+
+interface WarmupBucketStat {
+  id: string;
+  label: string;
+  sub: string;
+  count: number;
+  avgMs: number;
+}
+
+const PeakSessionCard: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
+  const analysis = useMemo(() => {
+    const chronoValid = [...solves]
+      .reverse()
+      .map((s) => ({ solve: s, eff: getEffectiveTime(s) }))
+      .filter((x): x is { solve: SolveRecord; eff: number } => x.eff !== null);
+
+    if (chronoValid.length < 4) return null;
+
+    const slotDefs = [
+      { id: 'morning', label: '早上', range: '05–12 點', match: (h: number) => h >= 5 && h < 12 },
+      { id: 'afternoon', label: '下午', range: '12–18 點', match: (h: number) => h >= 12 && h < 18 },
+      { id: 'evening', label: '晚上', range: '18–23 點', match: (h: number) => h >= 18 && h < 23 },
+      { id: 'night', label: '深夜', range: '23–05 點', match: (h: number) => h >= 23 || h < 5 },
+    ];
+
+    const slotSums = slotDefs.map(() => ({ sum: 0, count: 0 }));
+    for (const item of chronoValid) {
+      const hour = new Date(item.solve.createdAt).getHours();
+      const idx = slotDefs.findIndex((d) => d.match(hour));
+      if (idx >= 0) {
+        slotSums[idx].sum += item.eff;
+        slotSums[idx].count += 1;
+      }
+    }
+
+    const timeSlots: TimeSlotStat[] = slotDefs.map((d, i) => ({
+      id: d.id,
+      label: d.label,
+      range: d.range,
+      count: slotSums[i].count,
+      avgMs: slotSums[i].count > 0 ? slotSums[i].sum / slotSums[i].count : null,
+    }));
+
+    const qualifiedSlots = timeSlots.filter((s) => s.avgMs !== null && s.count >= 2);
+    const poolSlots = qualifiedSlots.length > 0 ? qualifiedSlots : timeSlots.filter((s) => s.avgMs !== null);
+    const bestSlot =
+      poolSlots.length > 0
+        ? poolSlots.reduce((best, cur) => ((cur.avgMs ?? Infinity) < (best.avgMs ?? Infinity) ? cur : best))
+        : null;
+
+    // Warm-up curve: split into sessions when gap > 30 mins
+    const warmupDefs = [
+      { id: '1-5', label: '第 1–5 轉', sub: '冷機起手', min: 1, max: 5 },
+      { id: '6-10', label: '第 6–10 轉', sub: '暖身過渡', min: 6, max: 10 },
+      { id: '11-20', label: '第 11–20 轉', sub: '進入狀態', min: 11, max: 20 },
+      { id: '21-35', label: '第 21–35 轉', sub: '主力區間', min: 21, max: 35 },
+      { id: '36+', label: '第 36+ 轉', sub: '長練耐力', min: 36, max: Infinity },
+    ];
+    const warmupSums = warmupDefs.map(() => ({ sum: 0, count: 0 }));
+
+    let sessionCount = 0;
+    let posInSession = 0;
+    let prevTs: number | null = null;
+
+    for (const item of chronoValid) {
+      if (prevTs === null || item.solve.createdAt - prevTs > SESSION_GAP_MS) {
+        sessionCount++;
+        posInSession = 1;
+      } else {
+        posInSession++;
+      }
+      prevTs = item.solve.createdAt;
+
+      const bIdx = warmupDefs.findIndex((b) => posInSession >= b.min && posInSession <= b.max);
+      if (bIdx >= 0) {
+        warmupSums[bIdx].sum += item.eff;
+        warmupSums[bIdx].count += 1;
+      }
+    }
+
+    const warmupBuckets: WarmupBucketStat[] = warmupDefs
+      .map((d, i) => ({
+        id: d.id,
+        label: d.label,
+        sub: d.sub,
+        count: warmupSums[i].count,
+        avgMs: warmupSums[i].count > 0 ? warmupSums[i].sum / warmupSums[i].count : 0,
+      }))
+      .filter((b) => b.count > 0);
+
+    const bestWarmup =
+      warmupBuckets.length >= 2
+        ? warmupBuckets.reduce((best, cur) => (cur.avgMs < best.avgMs ? cur : best))
+        : null;
+    const coldAvgMs = warmupBuckets.find((b) => b.id === '1-5')?.avgMs ?? null;
+    const minWarmupMs = warmupBuckets.length > 0 ? Math.min(...warmupBuckets.map((b) => b.avgMs)) : 0;
+    const maxWarmupMs = warmupBuckets.length > 0 ? Math.max(...warmupBuckets.map((b) => b.avgMs)) : 0;
+
+    return {
+      timeSlots,
+      bestSlot,
+      warmupBuckets,
+      bestWarmup,
+      coldAvgMs,
+      minWarmupMs,
+      maxWarmupMs,
+      sessionCount,
+    };
+  }, [solves]);
+
+  if (!analysis) return null;
+
+  const {
+    timeSlots,
+    bestSlot,
+    warmupBuckets,
+    bestWarmup,
+    coldAvgMs,
+    minWarmupMs,
+    maxWarmupMs,
+    sessionCount,
+  } = analysis;
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Clock size={16} /> 手感時段 &amp; 暖手曲線分析
+        </h2>
+        <span className="panel-card__meta">全部累計 · 共 {sessionCount} 場練習</span>
+      </div>
+
+      {/* Insight Banner */}
+      {(bestSlot || bestWarmup) && (
+        <div className="peak-insight-bar">
+          <Flame size={14} />
+          <span>
+            {bestSlot && (
+              <>
+                「<strong>{bestSlot.label}</strong>」手感最佳（
+                <strong>{formatTime(bestSlot.avgMs)}s</strong>）
+              </>
+            )}
+            {bestSlot && bestWarmup && ' · '}
+            {bestWarmup && (
+              <>
+                <strong>{bestWarmup.label}</strong> 表現最穩（
+                <strong>{formatTime(bestWarmup.avgMs)}s</strong>
+                {coldAvgMs !== null && bestWarmup.id !== '1-5' && bestWarmup.avgMs < coldAvgMs
+                  ? `，比冷機快 ${formatDeltaSec(coldAvgMs - bestWarmup.avgMs)}s`
+                  : ''}
+                ）
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Time-of-day 4-slot grid */}
+      <div className="tod-grid" aria-label="各時段平均成績">
+        {timeSlots.map((slot) => {
+          const isBest = bestSlot !== null && slot.id === bestSlot.id;
+          return (
+            <div
+              key={slot.id}
+              className={`tod-card ${isBest ? 'tod-card--best' : ''} ${
+                slot.count === 0 ? 'tod-card--empty' : ''
+              }`}
+            >
+              <div className="tod-card__head">
+                <span className="tod-card__label">{slot.label}</span>
+                {isBest ? (
+                  <span className="tod-card__badge">最佳</span>
+                ) : (
+                  <span className="tod-card__range">{slot.range}</span>
+                )}
+              </div>
+              <strong className="tod-card__val">
+                {slot.avgMs !== null ? formatTime(slot.avgMs) : '—'}
+              </strong>
+              <span className="tod-card__sub">
+                {slot.count > 0 ? `${slot.count} 次` : '尚無紀錄'}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Warm-up progression bars */}
+      {warmupBuckets.length >= 2 && (
+        <div className="warmup-section">
+          <div className="warmup-section__head">
+            <span className="warmup-section__title">單場暖手曲線（以 30 分鐘間隔分場）</span>
+          </div>
+          <div className="warmup-list">
+            {warmupBuckets.map((b) => {
+              const isBest = bestWarmup !== null && b.id === bestWarmup.id;
+              const deltaVsCold = coldAvgMs !== null && b.id !== '1-5' ? b.avgMs - coldAvgMs : null;
+              const span = Math.max(500, maxWarmupMs - minWarmupMs);
+              // Faster time gets a fuller green bar so peak stands out intuitively
+              const fillPct =
+                maxWarmupMs === minWarmupMs
+                  ? 75
+                  : Math.round(35 + ((maxWarmupMs - b.avgMs) / span) * 65);
+              return (
+                <div key={b.id} className="warmup-row">
+                  <div className="warmup-row__meta">
+                    <span className="warmup-row__label">{b.label}</span>
+                    <span className="warmup-row__sub">{b.sub}</span>
+                  </div>
+                  <div className="warmup-row__track">
+                    <div
+                      className={`warmup-row__fill ${isBest ? 'warmup-row__fill--best' : ''}`}
+                      style={{ width: `${Math.max(20, Math.min(100, fillPct))}%` }}
+                    />
+                  </div>
+                  <div className="warmup-row__right">
+                    <strong className="warmup-row__val">{formatTime(b.avgMs)}</strong>
+                    {deltaVsCold !== null && Math.abs(deltaVsCold) >= 30 ? (
+                      <span
+                        className={`warmup-row__delta ${
+                          deltaVsCold < 0 ? 'warmup-row__delta--fast' : 'warmup-row__delta--slow'
+                        }`}
+                      >
+                        {deltaVsCold < 0 ? '-' : '+'}
+                        {formatDeltaSec(deltaVsCold)}s
+                      </span>
+                    ) : (
+                      <span className="warmup-row__count">{b.count} 次</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 function toLocalDateKey(ts: number): string {
   const d = new Date(ts);
   const y = d.getFullYear();
@@ -1510,6 +1762,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
           })
         }
       />
+
+      {/* Time-of-day & Warm-up Curve Analysis */}
+      <PeakSessionCard solves={activeSolves} />
 
       {/* History list (compact top 5 by default) */}
       <div className="panel-card">

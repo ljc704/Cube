@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Bell,
+  BellOff,
   Check,
   Copy,
   Eye,
   EyeOff,
-  History,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -29,6 +30,13 @@ import {
   formatTime,
   getEffectiveTime,
 } from '../utils/stats';
+import {
+  playAo5PbSound,
+  playSinglePbSound,
+  playTimerStartSound,
+  playTimerStopSound,
+  unlockTimerSound,
+} from '../utils/timerSounds';
 import { ConfirmModal } from './ConfirmModal';
 import { ScramblePreview } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
@@ -170,7 +178,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const deleteModalOpen = Boolean(deleteTarget);
   const [unlockHolding, setUnlockHolding] = useState(false);
-  const [expandedRecentId, setExpandedRecentId] = useState<string | null>(null);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
@@ -558,6 +565,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
     window.setTimeout(() => setCancelledNotice(false), 2200);
   }, [clearTimers, event, setPhaseSync]);
 
+  const soundEffectsOn = settings.soundEffects ?? true;
+
   const stopSolve = useCallback(() => {
     const finalMs = Math.max(10, Math.round(performance.now() - startTimeRef.current));
     clearTimers();
@@ -567,7 +576,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
     const penalty = inspectionPenaltyRef.current;
     const prevBest = stats.bestSingle;
     const eff = penalty === 'DNF' ? null : penalty === '+2' ? finalMs + 2000 : finalMs;
-    setJustHitPb(eff !== null && (prevBest === null || eff < prevBest));
+    const hitSinglePb = eff !== null && (prevBest === null || eff < prevBest);
+    setJustHitPb(hitSinglePb);
 
     const newSolve: SolveRecord = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -579,6 +589,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       event,
     };
 
+    let hitAo5Pb = false;
     if (mode === 'competition' && compSolves.length === 4) {
       const nextRound = [...compSolves, newSolve];
       const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
@@ -586,13 +597,19 @@ export const TimerView: React.FC<TimerViewProps> = ({
         .map((r) => r.ao5)
         .filter((v): v is number => v !== null && Number.isFinite(v));
       const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
-      setJustHitAo5Pb(
+      hitAo5Pb =
         nextAo5 !== undefined &&
-          nextAo5 !== null &&
-          (prevBestAo5 === null || nextAo5 < prevBestAo5)
-      );
+        nextAo5 !== null &&
+        (prevBestAo5 === null || nextAo5 < prevBestAo5);
+      setJustHitAo5Pb(hitAo5Pb);
     } else {
       setJustHitAo5Pb(false);
+    }
+
+    if (soundEffectsOn) {
+      if (hitAo5Pb) playAo5PbSound();
+      else if (hitSinglePb) playSinglePbSound();
+      else playTimerStopSound();
     }
 
     onAddSolve(newSolve);
@@ -613,6 +630,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     onAddSolve,
     setCompSolveIds,
     setPhaseSync,
+    soundEffectsOn,
     stats.bestSingle,
   ]);
 
@@ -625,6 +643,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       return;
     }
     if (cur === 'holding' || cur === 'ready') return;
+    if (soundEffectsOn) unlockTimerSound();
 
     if (effectiveInspection && cur === 'idle') {
       setJustHitPb(false);
@@ -646,7 +665,16 @@ export const TimerView: React.FC<TimerViewProps> = ({
         setPhaseSync('ready');
       }
     }, HOLD_DELAY_MS);
-  }, [compComplete, deleteModalOpen, effectiveInspection, setPhaseSync, showCompResultModal, stopSolve]);
+  }, [
+    compComplete,
+    deleteModalOpen,
+    effectiveInspection,
+    setPhaseSync,
+    settings.inspectionVoice,
+    showCompResultModal,
+    soundEffectsOn,
+    stopSolve,
+  ]);
 
   const releaseHold = useCallback(() => {
     const cur = phaseRef.current;
@@ -670,8 +698,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
       startTimeRef.current = performance.now();
       setElapsedMs(0);
       setPhaseSync('running');
+      if (soundEffectsOn) playTimerStartSound();
     }
-  }, [setPhaseSync]);
+  }, [setPhaseSync, soundEffectsOn]);
+
+  const handleNextScramble = useCallback(() => {
+    if (phaseRef.current === 'running') return;
+    setScramble(drawNextWcaScramble(event));
+  }, [event]);
 
   const handleStartNewRound = useCallback(() => {
     setCompSolveIds([]);
@@ -696,7 +730,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [compComplete]);
 
-  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; Enter/N starts next comp round (after 1s guard); any other key stops
+  // Keyboard: ESC cancels; Space holds/starts; Enter/N starts next round (after 1s); 2 (+2), D (DNF), Backspace (delete), Alt+Right (next scramble); any key stops
   useEffect(() => {
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
@@ -708,8 +742,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
       if (deleteModalOpen) return;
       if (isTypingTarget(e.target)) return;
 
-      const isNextRoundKey =
-        !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Enter' || e.code === 'KeyN');
+      const noMods = !e.ctrlKey && !e.metaKey && !e.altKey;
+      const isNextRoundKey = noMods && (e.code === 'Enter' || e.code === 'KeyN');
 
       if (showCompResultModal) {
         if (e.code === 'Escape') {
@@ -748,6 +782,33 @@ export const TimerView: React.FC<TimerViewProps> = ({
         return;
       }
 
+      // Power-user hotkeys when idle/stopped
+      const curPhase = phaseRef.current;
+      if (curPhase === 'idle' || curPhase === 'stopped') {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'ArrowRight') {
+          e.preventDefault();
+          handleNextScramble();
+          return;
+        }
+        if (noMods && latestSolve && !e.repeat) {
+          if (e.code === 'Digit2' || e.code === 'Numpad2') {
+            e.preventDefault();
+            onTogglePenalty(latestSolve.id, latestSolve.penalty === '+2' ? 'none' : '+2');
+            return;
+          }
+          if (e.code === 'KeyD') {
+            e.preventDefault();
+            onTogglePenalty(latestSolve.id, latestSolve.penalty === 'DNF' ? 'none' : 'DNF');
+            return;
+          }
+          if (e.code === 'Backspace' || e.code === 'Delete') {
+            e.preventDefault();
+            setDeleteTarget(latestSolve);
+            return;
+          }
+        }
+      }
+
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
@@ -777,17 +838,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
     cancelTiming,
     compComplete,
     deleteModalOpen,
+    handleNextScramble,
     handleStartNewRound,
+    latestSolve,
+    onTogglePenalty,
     releaseHold,
     setPhaseSync,
     showCompResultModal,
     stopSolve,
   ]);
-
-  const handleNextScramble = () => {
-    if (phase === 'running') return;
-    setScramble(drawNextWcaScramble(event));
-  };
 
   const handleCopyScramble = async () => {
     try {
@@ -1175,6 +1234,23 @@ export const TimerView: React.FC<TimerViewProps> = ({
               </button>
             )}
             <button
+              id="btn-toggle-sfx"
+              type="button"
+              className={`icon-chip ${soundEffectsOn ? 'icon-chip--active' : ''}`}
+              onClick={() => {
+                const next = !soundEffectsOn;
+                if (next) {
+                  unlockTimerSound();
+                  playTimerStopSound();
+                }
+                onUpdateSettings({ soundEffects: next });
+              }}
+              title="起錶、停錶與破 PB 提示音效"
+            >
+              {soundEffectsOn ? <Bell size={14} /> : <BellOff size={14} />}
+              <span>音效</span>
+            </button>
+            <button
               id="btn-toggle-blind"
               type="button"
               className={`icon-chip ${settings.hideTimeWhileRunning ? 'icon-chip--active' : ''}`}
@@ -1220,7 +1296,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className="icon-chip"
               onClick={handleNextScramble}
-              title="換一組新的打亂公式"
+              title="換一組新的打亂公式（Alt + →）"
             >
               <RefreshCw size={14} />
               <span>換一組</span>
@@ -1233,126 +1309,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </p>
       </div>
 
-      {/* Main interactive timer pad + symmetric side cards in desktop whitespace */}
+      {/* Main interactive timer pad + right side stack in desktop whitespace */}
       <div className="timer-stage">
-        {!isZenFullscreen && !kioskLocked && (
-          <aside className="recent-side-card" aria-label="本場最近復原紀錄">
-            <div className="recent-side-card__head">
-              <span className="recent-side-card__title">
-                <History size={13} />
-                <span>最近紀錄</span>
-              </span>
-              <span className="recent-side-card__count">
-                {mode === 'competition' ? '比賽' : '練習'} · {modeSolves.length}
-              </span>
-            </div>
-
-            {modeSolves.length === 0 ? (
-              <p className="recent-side-card__empty">完成第一轉後會即時顯示於此</p>
-            ) : (
-              <div className="recent-side-list">
-                {modeSolves.slice(0, 6).map((sv, idx) => {
-                  const solveNum = modeSolves.length - idx;
-                  const eff = getEffectiveTime(sv);
-                  const isPb =
-                    eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
-                  const isExpanded = expandedRecentId === sv.id;
-                  return (
-                    <div
-                      key={sv.id}
-                      className={`recent-side-item ${isExpanded ? 'recent-side-item--open' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="recent-side-row"
-                        onClick={() =>
-                          setExpandedRecentId((prev) => (prev === sv.id ? null : sv.id))
-                        }
-                        title="點擊展開快速修改 +2 / DNF / 刪除"
-                      >
-                        <span className="recent-side-row__idx">#{solveNum}</span>
-                        <strong
-                          className={`recent-side-row__time ${
-                            sv.penalty === 'DNF'
-                              ? 'solve-row__time--dnf'
-                              : sv.penalty === '+2'
-                                ? 'solve-row__time--warn'
-                                : ''
-                          }`}
-                        >
-                          {formatSolveDisplay(sv)}
-                        </strong>
-                        {isPb && <span className="recent-side-row__pb">PB</span>}
-                      </button>
-                      {isExpanded && (
-                        <div className="recent-side-actions">
-                          <button
-                            type="button"
-                            className={`recent-mini-btn ${
-                              sv.penalty === '+2' ? 'recent-mini-btn--warn' : ''
-                            }`}
-                            onClick={() =>
-                              onTogglePenalty(sv.id, sv.penalty === '+2' ? 'none' : '+2')
-                            }
-                          >
-                            +2
-                          </button>
-                          <button
-                            type="button"
-                            className={`recent-mini-btn ${
-                              sv.penalty === 'DNF' ? 'recent-mini-btn--danger' : ''
-                            }`}
-                            onClick={() =>
-                              onTogglePenalty(sv.id, sv.penalty === 'DNF' ? 'none' : 'DNF')
-                            }
-                          >
-                            DNF
-                          </button>
-                          <button
-                            type="button"
-                            className="recent-mini-btn recent-mini-btn--ghost"
-                            onClick={() => setDeleteTarget(sv)}
-                            title="刪除此筆成績"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="side-mini-grid" aria-label="本場即時摘要">
-              <div className="side-mini-cell">
-                <span className="side-mini-cell__label">今日轉數</span>
-                <strong className="side-mini-cell__val">{sideMetrics.todayCount}</strong>
-              </div>
-              <div className="side-mini-cell">
-                <span className="side-mini-cell__label">總平均</span>
-                <strong className="side-mini-cell__val">
-                  {stats.mean !== null ? formatTime(stats.mean) : '—'}
-                </strong>
-              </div>
-              <div className="side-mini-cell">
-                <span className="side-mini-cell__label">最佳 Ao5</span>
-                <strong className="side-mini-cell__val">
-                  {sideMetrics.bestAo5 !== null ? formatTime(sideMetrics.bestAo5) : '—'}
-                </strong>
-              </div>
-              <div className="side-mini-cell">
-                <span className="side-mini-cell__label">穩定度 σ</span>
-                <strong className="side-mini-cell__val">
-                  {sideMetrics.stdDevMs !== null
-                    ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}`
-                    : '—'}
-                </strong>
-              </div>
-            </div>
-          </aside>
-        )}
-
         <div
           ref={timerPadRef}
           id="timer-pad"
@@ -1521,6 +1479,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 onClick={() =>
                   onTogglePenalty(latestSolve.id, latestSolve.penalty === '+2' ? 'none' : '+2')
                 }
+                title="標記 +2（快捷鍵：2）"
               >
                 +2
               </button>
@@ -1531,6 +1490,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 onClick={() =>
                   onTogglePenalty(latestSolve.id, latestSolve.penalty === 'DNF' ? 'none' : 'DNF')
                 }
+                title="標記 DNF（快捷鍵：D）"
               >
                 DNF
               </button>
@@ -1539,7 +1499,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 type="button"
                 className="penalty-btn penalty-btn--ghost"
                 onClick={() => setDeleteTarget(latestSolve)}
-                title="刪除此筆紀錄"
+                title="刪除此筆紀錄（快捷鍵：Backspace）"
               >
                 <Trash2 size={15} />
               </button>

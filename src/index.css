@@ -3779,39 +3779,8 @@ button.comp-history-row {
 }
 
 /* =====================================================================
-   Left Floating Recent Solves Card (Desktop Whitespace >= 1280px)
+   Shared Right Side Card Header & PB Tag
    ===================================================================== */
-.recent-side-card {
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
-  transition: opacity 220ms ease;
-}
-
-@media (min-width: 1280px) {
-  .recent-side-card {
-    display: flex;
-    position: absolute;
-    right: calc(100% + 16px);
-    top: 0;
-    bottom: 0;
-    width: 210px;
-    overflow: hidden;
-  }
-}
-
-@media (min-width: 1440px) {
-  .recent-side-card {
-    right: calc(100% + 18px);
-    width: 228px;
-  }
-}
-
 .recent-side-card__head {
   display: flex;
   align-items: center;
@@ -3837,64 +3806,6 @@ button.comp-history-row {
   color: var(--text-muted);
 }
 
-.recent-side-card__empty {
-  margin: auto 0;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  text-align: center;
-  line-height: 1.5;
-}
-
-.recent-side-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow: hidden;
-}
-
-.recent-side-item {
-  border-radius: 7px;
-  transition: background 140ms ease;
-}
-
-.recent-side-item--open {
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-subtle);
-}
-
-.recent-side-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 7px;
-  border: none;
-  background: transparent;
-  border-radius: 7px;
-  cursor: pointer;
-  color: var(--text-primary);
-  text-align: left;
-  transition: background 120ms ease;
-}
-
-.recent-side-row:hover {
-  background: var(--bg-subtle);
-}
-
-.recent-side-row__idx {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  color: var(--text-muted);
-  min-width: 26px;
-}
-
-.recent-side-row__time {
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  font-weight: 700;
-  flex: 1;
-}
-
 .recent-side-row__pb {
   font-size: 0.64rem;
   font-weight: 700;
@@ -3902,51 +3813,6 @@ button.comp-history-row {
   border-radius: 999px;
   background: var(--amber-soft);
   color: var(--amber);
-}
-
-.recent-side-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 7px 6px;
-}
-
-.recent-mini-btn {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  color: var(--text-secondary);
-  font-size: 0.7rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
-}
-
-.recent-mini-btn:hover {
-  background: var(--bg-subtle);
-  color: var(--text-primary);
-}
-
-.recent-mini-btn--warn {
-  background: var(--amber-soft);
-  color: var(--amber);
-  border-color: color-mix(in srgb, var(--amber) 35%, transparent);
-}
-
-.recent-mini-btn--danger {
-  background: var(--red-soft);
-  color: var(--red);
-  border-color: color-mix(in srgb, var(--red) 35%, transparent);
-}
-
-.recent-mini-btn--ghost {
-  flex: 0 0 auto;
-  padding: 4px 6px;
 }
 
 /* =====================================================================
@@ -4225,4 +4091,213 @@ button.comp-history-row {
   background: var(--bg-subtle);
   color: var(--text-primary);
   border-color: var(--text-muted);
+}
+
+/* =====================================================================
+   Time-of-Day & Warm-up Curve Analysis Card
+   ===================================================================== */
+.peak-insight-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--green-soft);
+  color: var(--green);
+  border: 1px solid color-mix(in srgb, var(--green) 24%, transparent);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.peak-insight-bar strong {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.tod-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .tod-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.tod-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.tod-card--best {
+  background: var(--green-soft);
+  border-color: color-mix(in srgb, var(--green) 32%, transparent);
+}
+
+.tod-card--empty {
+  opacity: 0.62;
+}
+
+.tod-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tod-card__label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tod-card__range {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.tod-card__badge {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: var(--green);
+}
+
+.tod-card__val {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tod-card--best .tod-card__val {
+  color: var(--green);
+}
+
+.tod-card__sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.warmup-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+
+.warmup-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.warmup-section__title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.warmup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.warmup-row {
+  display: grid;
+  grid-template-columns: 124px 1fr 118px;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .warmup-row {
+    grid-template-columns: 92px 1fr 98px;
+    gap: 8px;
+  }
+}
+
+.warmup-row__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.warmup-row__label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.warmup-row__sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.warmup-row__track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.warmup-row__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+  opacity: 0.72;
+  transition: width 260ms ease;
+}
+
+.warmup-row__fill--best {
+  background: var(--green);
+  opacity: 0.95;
+}
+
+.warmup-row__right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-family: var(--font-mono);
+}
+
+.warmup-row__val {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.warmup-row__delta {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.warmup-row__delta--fast {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.warmup-row__delta--slow {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.warmup-row__count {
+  font-size: 0.7rem;
+  color: var(--text-muted);
 }
