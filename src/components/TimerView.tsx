@@ -382,15 +382,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   }, [compComplete, compMetrics.ao5, compMetrics.sb, compSolves, eventCompRounds, modeSolves]);
 
   const ao5PbTarget = useMemo<Ao5PbTarget | null>(() => {
-    if (mode === 'competition') {
-      if (compSolves.length !== 4) return null;
-      return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
-    }
-    if (modeSolves.length < 4) return null;
-    const prevBestAo5 =
-      stats.bestAo5 !== undefined && stats.bestAo5 !== null ? stats.bestAo5 : null;
-    return computeAo5PbTarget(modeSolves.slice(0, 4), prevBestAo5);
-  }, [compPbStatus.prevBestAo5, compSolves, mode, modeSolves, stats.bestAo5]);
+    if (mode !== 'competition' || compSolves.length !== 4) return null;
+    return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
+  }, [compPbStatus.prevBestAo5, compSolves, mode]);
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
@@ -517,31 +511,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
       event,
     };
 
-    if (mode === 'competition') {
-      if (compSolves.length === 4) {
-        const nextRound = [...compSolves, newSolve];
-        const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
-        const prevValidAo5s = eventCompRounds
-          .map((r) => r.ao5)
-          .filter((v): v is number => v !== null && Number.isFinite(v));
-        const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
-        setJustHitAo5Pb(
-          nextAo5 !== undefined &&
-            nextAo5 !== null &&
-            (prevBestAo5 === null || nextAo5 < prevBestAo5)
-        );
-      } else {
-        setJustHitAo5Pb(false);
-      }
-    } else {
-      const nextSolves = [newSolve, ...modeSolves];
-      const nextAo5 = calculateAoN(nextSolves, 5);
-      const prevBestAo5 = stats.bestAo5;
+    if (mode === 'competition' && compSolves.length === 4) {
+      const nextRound = [...compSolves, newSolve];
+      const nextAo5 = calculateAoN([...nextRound].reverse(), 5);
+      const prevValidAo5s = eventCompRounds
+        .map((r) => r.ao5)
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      const prevBestAo5 = prevValidAo5s.length > 0 ? Math.min(...prevValidAo5s) : null;
       setJustHitAo5Pb(
         nextAo5 !== undefined &&
           nextAo5 !== null &&
-          (prevBestAo5 === undefined || prevBestAo5 === null || nextAo5 < prevBestAo5)
+          (prevBestAo5 === null || nextAo5 < prevBestAo5)
       );
+    } else {
+      setJustHitAo5Pb(false);
     }
 
     onAddSolve(newSolve);
@@ -559,11 +542,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
     event,
     eventCompRounds,
     mode,
-    modeSolves,
     onAddSolve,
     setCompSolveIds,
     setPhaseSync,
-    stats.bestAo5,
     stats.bestSingle,
   ]);
 
@@ -624,7 +605,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [setPhaseSync]);
 
-  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; any other key stops
+  const handleStartNewRound = useCallback(() => {
+    setCompSolveIds([]);
+    setCompRoundSaved(false);
+    setShowCompResultModal(false);
+    setSelectedCompSlot(null);
+    setElapsedMs(0);
+    setJustHitPb(false);
+    setJustHitAo5Pb(false);
+    setScramble(drawNextWcaScramble(event));
+  }, [event, setCompSolveIds]);
+
+  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; Enter/N starts next comp round; any other key stops
   useEffect(() => {
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
@@ -634,11 +626,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (deleteModalOpen) return;
+      if (isTypingTarget(e.target)) return;
+
+      const isNextRoundKey =
+        !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Enter' || e.code === 'KeyN');
+
       if (showCompResultModal) {
-        if (e.code === 'Escape') setShowCompResultModal(false);
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setShowCompResultModal(false);
+        } else if (isNextRoundKey) {
+          e.preventDefault();
+          handleStartNewRound();
+        }
         return;
       }
-      if (isTypingTarget(e.target)) return;
 
       // ESC cancels running, inspecting, holding, or ready without recording a solve!
       if (e.code === 'Escape') {
@@ -653,6 +655,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
       if (phaseRef.current === 'running') {
         e.preventDefault();
         stopSolve();
+        return;
+      }
+
+      if (compComplete && isNextRoundKey) {
+        e.preventDefault();
+        handleStartNewRound();
         return;
       }
 
@@ -680,18 +688,17 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [beginHold, cancelTiming, deleteModalOpen, releaseHold, setPhaseSync, showCompResultModal, stopSolve]);
-
-  const handleStartNewRound = () => {
-    setCompSolveIds([]);
-    setCompRoundSaved(false);
-    setShowCompResultModal(false);
-    setSelectedCompSlot(null);
-    setElapsedMs(0);
-    setJustHitPb(false);
-    setJustHitAo5Pb(false);
-    setScramble(drawNextWcaScramble(event));
-  };
+  }, [
+    beginHold,
+    cancelTiming,
+    compComplete,
+    deleteModalOpen,
+    handleStartNewRound,
+    releaseHold,
+    setPhaseSync,
+    showCompResultModal,
+    stopSolve,
+  ]);
 
   const handleNextScramble = () => {
     if (phase === 'running') return;
@@ -763,7 +770,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績，已換下一組打亂）';
-    if (compComplete) return '本輪 5 轉比賽已完成！可查看結算或開始下一輪比賽';
+    if (compComplete) return '本輪 5 轉比賽已完成！按 Enter 或 N 開始下一輪比賽';
     if (isReady) return '放開開始計時！（按 ESC 取消）';
     if (isHolding) return '繼續按住...（按 ESC 取消）';
     if (isRunning) return '點擊任意處或按任意鍵停止 · 按 ESC 取消計時';
@@ -1030,11 +1037,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className={compComplete ? 'btn-primary' : 'btn-secondary'}
               onClick={handleStartNewRound}
+              title={compComplete ? '開始下一輪比賽（快捷鍵：Enter 或 N）' : '重設目前未完成的本輪'}
             >
               {compComplete ? (
                 <>
                   <span>下一輪比賽</span>
                   <ArrowRight size={14} />
+                  <kbd className="btn-kbd">Enter</kbd>
                 </>
               ) : (
                 <>
@@ -1047,7 +1056,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </div>
       )}
 
-      {/* Scramble bar + inline 2D scramble net */}
+      {/* Scramble bar */}
       <div className="scramble-card">
         <div className="scramble-card__header">
           <span className="scramble-card__label">
@@ -1136,23 +1145,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
           </div>
         </div>
 
-        <div
-          className={`scramble-card__body ${
-            settings.showScramblePreview ? 'scramble-card__body--with-net' : ''
-          }`}
-        >
-          <p className="scramble-text" id="current-scramble">
-            {scramble}
-          </p>
-          {settings.showScramblePreview && (
-            <div className="scramble-card__net">
-              <ScramblePreview scramble={scramble} event={event} />
-            </div>
-          )}
-        </div>
+        <p className="scramble-text" id="current-scramble">
+          {scramble}
+        </p>
       </div>
 
-      {/* Main interactive timer pad */}
+      {/* Main interactive timer pad + side 2D scramble net in desktop whitespace */}
       <div className="timer-stage">
         <div
           ref={timerPadRef}
@@ -1174,22 +1172,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
           onPointerUp={handlePadPointerEnd}
           onPointerCancel={handlePadPointerEnd}
         >
-          {(justHitPb || justHitAo5Pb || ao5PbTarget) &&
+          {(justHitPb || (mode === 'competition' && (justHitAo5Pb || ao5PbTarget))) &&
             !isZenFullscreen &&
             !isHolding &&
             !isReady && (
               <div className="pb-badge-row">
                 {justHitPb && <span className="pb-badge">NEW PB</span>}
-                {justHitAo5Pb && <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>}
-                {ao5PbTarget && (
+                {mode === 'competition' && justHitAo5Pb && (
+                  <span className="pb-badge pb-badge--ao5">NEW Ao5 PB！</span>
+                )}
+                {mode === 'competition' && ao5PbTarget && (
                   <span className="pb-badge pb-badge--target">
                     {ao5PbTarget.kind === 'guaranteed'
-                      ? mode === 'competition'
-                        ? '本輪已鎖定破 Ao5 PB！'
-                        : '下一把已鎖定破 Ao5 PB！'
-                      : mode === 'competition'
-                        ? `第 5 轉 < ${formatTime(ao5PbTarget.neededMs)} 破 Ao5 PB`
-                        : `下一把 < ${formatTime(ao5PbTarget.neededMs)} 破 Ao5 PB`}
+                      ? '本輪已鎖定破 Ao5 PB！'
+                      : `第 5 轉 < ${formatTime(ao5PbTarget.neededMs)} 破 Ao5 PB`}
                   </span>
                 )}
               </div>
@@ -1208,6 +1204,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
             </p>
           )}
         </div>
+
+        {settings.showScramblePreview && !isZenFullscreen && (
+          <aside className="scramble-side-card" aria-label="打亂展開圖">
+            <span className="scramble-side-card__label">
+              {event === '2x2' ? '2×2 展開圖' : '3×3 展開圖'}
+            </span>
+            <ScramblePreview scramble={scramble} event={event} />
+          </aside>
+        )}
       </div>
 
       {/* Quick actions for the latest solve (Delete opens ConfirmModal) */}
@@ -1436,9 +1441,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 {copiedCompResult ? <Check size={14} /> : <Copy size={14} />}
                 <span>{copiedCompResult ? '已複製成績' : '複製文字'}</span>
               </button>
-              <button type="button" className="btn-primary" onClick={handleStartNewRound}>
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={handleStartNewRound}
+                title="開始下一輪（快捷鍵：Enter 或 N）"
+              >
                 <span>下一輪</span>
                 <ArrowRight size={14} />
+                <kbd className="btn-kbd">Enter</kbd>
               </button>
             </div>
           </div>

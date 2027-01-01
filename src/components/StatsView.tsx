@@ -4,9 +4,12 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Minus,
   Share2,
   Timer as TimerIcon,
   Trash2,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   Upload,
 } from 'lucide-react';
@@ -61,6 +64,11 @@ interface ChartPoint {
   ao5: number | null;
   ao12: number | null;
   dateLabel: string;
+  dayKey: string;
+}
+
+function formatDeltaSec(deltaMs: number): string {
+  return (Math.abs(deltaMs) / 1000).toFixed(2);
 }
 
 const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
@@ -76,26 +84,114 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
       const windowDesc = chrono.slice(0, i + 1).reverse();
       const ao5 = calculateAoN(windowDesc, 5);
       const ao12 = calculateAoN(windowDesc, 12);
+      const d = new Date(s.createdAt);
+      const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+        d.getDate()
+      ).padStart(2, '0')}`;
       list.push({
         index: i + 1,
         timeMs: t,
         ao5: ao5 ?? null,
         ao12: ao12 ?? null,
-        dateLabel: new Date(s.createdAt).toLocaleString('zh-TW', {
+        dateLabel: d.toLocaleString('zh-TW', {
           month: 'numeric',
           day: 'numeric',
           hour: '2-digit',
           minute: '2-digit',
         }),
+        dayKey,
       });
     }
     return list;
   }, [solves]);
 
+  const progressTrend = useMemo(() => {
+    const n = points.length;
+    if (n < 2) return null;
+
+    const meanX = (n - 1) / 2;
+    const sumY = points.reduce((acc, p) => acc + p.timeMs, 0);
+    const meanY = sumY / n;
+
+    let num = 0;
+    let den = 0;
+    for (let i = 0; i < n; i++) {
+      const dx = i - meanX;
+      num += dx * (points[i].timeMs - meanY);
+      den += dx * dx;
+    }
+    const slope = den > 0 ? num / den : 0;
+    const startY = meanY - slope * meanX;
+    const endY = startY + slope * (n - 1);
+    const totalDeltaMs = endY - startY;
+    const pctChange = startY > 0 ? (totalDeltaMs / startY) * 100 : 0;
+    const direction: 'improved' | 'slower' | 'flat' =
+      Math.abs(totalDeltaMs) < 150 ? 'flat' : totalDeltaMs < 0 ? 'improved' : 'slower';
+
+    let recentSummary: { size: number; avgMs: number; diffVsMeanMs: number } | null = null;
+    if (n >= 4) {
+      const recentSize = n >= 10 ? 10 : n >= 6 ? 5 : Math.floor(n / 2);
+      const recentSlice = points.slice(-recentSize);
+      const recentAvg = recentSlice.reduce((acc, p) => acc + p.timeMs, 0) / recentSize;
+      recentSummary = {
+        size: recentSize,
+        avgMs: recentAvg,
+        diffVsMeanMs: recentAvg - meanY,
+      };
+    }
+
+    let stageCompare: {
+      labelFrom: string;
+      labelTo: string;
+      fromAvgMs: number;
+      toAvgMs: number;
+      deltaMs: number;
+    } | null = null;
+
+    const firstDayKey = points[0].dayKey;
+    const lastDayKey = points[n - 1].dayKey;
+    if (firstDayKey !== lastDayKey) {
+      const firstDayPts = points.filter((p) => p.dayKey === firstDayKey);
+      const lastDayPts = points.filter((p) => p.dayKey === lastDayKey);
+      const fromAvgMs = firstDayPts.reduce((acc, p) => acc + p.timeMs, 0) / firstDayPts.length;
+      const toAvgMs = lastDayPts.reduce((acc, p) => acc + p.timeMs, 0) / lastDayPts.length;
+      stageCompare = {
+        labelFrom: '首日',
+        labelTo: '最近',
+        fromAvgMs,
+        toAvgMs,
+        deltaMs: toAvgMs - fromAvgMs,
+      };
+    } else if (n >= 6) {
+      const mid = Math.floor(n / 2);
+      const firstHalf = points.slice(0, mid);
+      const secondHalf = points.slice(mid);
+      const fromAvgMs = firstHalf.reduce((acc, p) => acc + p.timeMs, 0) / firstHalf.length;
+      const toAvgMs = secondHalf.reduce((acc, p) => acc + p.timeMs, 0) / secondHalf.length;
+      stageCompare = {
+        labelFrom: '前半',
+        labelTo: '後半',
+        fromAvgMs,
+        toAvgMs,
+        deltaMs: toAvgMs - fromAvgMs,
+      };
+    }
+
+    return {
+      startY,
+      endY,
+      totalDeltaMs,
+      pctChange,
+      direction,
+      recentSummary,
+      stageCompare,
+    };
+  }, [points]);
+
   if (points.length < 2) {
     return (
       <div className="chart-empty">
-        完成至少 2 次有效復原後，這裡會自動繪製你的成績趨勢圖（達 5 次解鎖 Ao5、12 次解鎖 Ao12 曲線）。
+        完成至少 2 次有效復原後，這裡會自動繪製你的成績趨勢圖與進步分析（達 5 次解鎖 Ao5、12 次解鎖 Ao12 曲線）。
       </div>
     );
   }
@@ -121,6 +217,7 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
   const xOf = (i: number) =>
     padL + (points.length === 1 ? innerW / 2 : (i / (points.length - 1)) * innerW);
   const yOf = (ms: number) => padT + innerH - ((ms - yMin) / (yMax - yMin)) * innerH;
+  const clampY = (y: number) => Math.max(padT, Math.min(padT + innerH, y));
 
   const singlePath = points
     .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(p.timeMs).toFixed(1)}`)
@@ -144,6 +241,85 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
 
   return (
     <div className="chart-wrap">
+      {progressTrend && (
+        <div className="trend-summary-bar" aria-label="進步趨勢摘要">
+          <span
+            className={`trend-pill ${
+              progressTrend.direction === 'improved'
+                ? 'trend-pill--good'
+                : progressTrend.direction === 'slower'
+                  ? 'trend-pill--warn'
+                  : 'trend-pill--flat'
+            }`}
+          >
+            {progressTrend.direction === 'improved' ? (
+              <TrendingDown size={14} />
+            ) : progressTrend.direction === 'slower' ? (
+              <TrendingUp size={14} />
+            ) : (
+              <Minus size={14} />
+            )}
+            <span>
+              {progressTrend.direction === 'improved'
+                ? `整體進步 ${formatDeltaSec(progressTrend.totalDeltaMs)}s（-${Math.abs(
+                    progressTrend.pctChange
+                  ).toFixed(1)}%）`
+                : progressTrend.direction === 'slower'
+                  ? `趨勢放慢 +${formatDeltaSec(progressTrend.totalDeltaMs)}s（+${Math.abs(
+                      progressTrend.pctChange
+                    ).toFixed(1)}%）`
+                  : '整體成績趨勢持平'}
+            </span>
+          </span>
+
+          {progressTrend.recentSummary && (
+            <span
+              className={`trend-pill ${
+                progressTrend.recentSummary.diffVsMeanMs <= -50
+                  ? 'trend-pill--good'
+                  : progressTrend.recentSummary.diffVsMeanMs >= 50
+                    ? 'trend-pill--warn'
+                    : 'trend-pill--flat'
+              }`}
+            >
+              <span>
+                近 {progressTrend.recentSummary.size} 轉{' '}
+                <strong>{formatTime(progressTrend.recentSummary.avgMs)}s</strong>
+                {Math.abs(progressTrend.recentSummary.diffVsMeanMs) < 50
+                  ? '（與平均持平）'
+                  : progressTrend.recentSummary.diffVsMeanMs < 0
+                    ? `（比平均快 ${formatDeltaSec(progressTrend.recentSummary.diffVsMeanMs)}s）`
+                    : `（比平均慢 ${formatDeltaSec(progressTrend.recentSummary.diffVsMeanMs)}s）`}
+              </span>
+            </span>
+          )}
+
+          {progressTrend.stageCompare && (
+            <span
+              className={`trend-pill ${
+                progressTrend.stageCompare.deltaMs <= -50
+                  ? 'trend-pill--good'
+                  : progressTrend.stageCompare.deltaMs >= 50
+                    ? 'trend-pill--warn'
+                    : 'trend-pill--flat'
+              }`}
+            >
+              <span>
+                {progressTrend.stageCompare.labelFrom}{' '}
+                <strong>{formatTime(progressTrend.stageCompare.fromAvgMs)}s</strong> →{' '}
+                {progressTrend.stageCompare.labelTo}{' '}
+                <strong>{formatTime(progressTrend.stageCompare.toAvgMs)}s</strong>
+                {Math.abs(progressTrend.stageCompare.deltaMs) >= 50
+                  ? `（${progressTrend.stageCompare.deltaMs < 0 ? '-' : '+'}${formatDeltaSec(
+                      progressTrend.stageCompare.deltaMs
+                    )}s）`
+                  : ''}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="chart-legend">
         <span className="chart-legend__item">
           <i className="swatch swatch--single" /> 單次成績
@@ -156,6 +332,11 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
         {ao12Path && (
           <span className="chart-legend__item">
             <i className="swatch swatch--ao12" /> Ao12
+          </span>
+        )}
+        {progressTrend && (
+          <span className="chart-legend__item">
+            <i className="swatch swatch--trend" /> 進步趨勢線
           </span>
         )}
         {hovered && (
@@ -206,6 +387,19 @@ const TrendChart: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
           strokeWidth={1.75}
           strokeLinejoin="round"
         />
+
+        {progressTrend && (
+          <line
+            x1={xOf(0)}
+            y1={clampY(yOf(progressTrend.startY))}
+            x2={xOf(points.length - 1)}
+            y2={clampY(yOf(progressTrend.endY))}
+            stroke="#2563EB"
+            strokeWidth={2}
+            strokeDasharray="6 4"
+            strokeOpacity={0.85}
+          />
+        )}
 
         {ao5Path && (
           <path d={ao5Path} fill="none" stroke="#15803D" strokeWidth={2.2} strokeLinejoin="round" />
