@@ -260,6 +260,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
     dnf: false,
   });
   const holdTimeoutRef = useRef<number | null>(null);
+  const judgeReadyTimeoutRef = useRef<number | null>(null);
+  const judgeReadyFlashTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
   const compModalOpenedAtRef = useRef<number>(0);
@@ -693,7 +695,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
   }, [compMetrics.ao5, compMetrics.sb, compRoundSaved, compSolves, event, eventCompRounds, mode, onAddCompRound]);
 
+  const clearJudgeReady = useCallback(() => {
+    if (judgeReadyTimeoutRef.current !== null) {
+      window.clearTimeout(judgeReadyTimeoutRef.current);
+      judgeReadyTimeoutRef.current = null;
+    }
+    if (judgeReadyFlashTimeoutRef.current !== null) {
+      window.clearTimeout(judgeReadyFlashTimeoutRef.current);
+      judgeReadyFlashTimeoutRef.current = null;
+    }
+    setJudgeReadyFlash(false);
+  }, []);
+
   const clearTimers = useCallback(() => {
+    clearJudgeReady();
     if (holdTimeoutRef.current !== null) {
       window.clearTimeout(holdTimeoutRef.current);
       holdTimeoutRef.current = null;
@@ -702,7 +717,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
-  }, []);
+  }, [clearJudgeReady]);
 
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -846,11 +861,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
   ]);
 
   const holdDelayMs = settings.holdDelayMs ?? HOLD_DELAY_MS;
-  const judgeVoiceOn = settings.judgeVoice ?? false;
+  const judgeVoiceOn = settings.judgeVoice ?? true;
 
   const beginHold = useCallback(() => {
     if (compComplete || deleteModalOpen || showCompResultModal || scrambleModalOpen) return;
     setCancelledNotice(false);
+    clearJudgeReady();
     const cur = phaseRef.current;
     if (cur === 'running') {
       stopSolve();
@@ -862,12 +878,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     if (effectiveInspection && cur === 'idle') {
       setJustHitPb(false);
       setJustHitAo5Pb(false);
-      if ((settings.inspectionVoice ?? true) || judgeVoiceOn) unlockInspectionAudio();
-      if (judgeVoiceOn) {
-        announceJudgeReady();
-        setJudgeReadyFlash(true);
-        window.setTimeout(() => setJudgeReadyFlash(false), 1600);
-      }
+      if (settings.inspectionVoice ?? true) unlockInspectionAudio();
       inspectionAlertsRef.current = { s8: false, s12: false, p2: false, dnf: false };
       inspectionStartRef.current = performance.now();
       inspectionPenaltyRef.current = 'none';
@@ -889,11 +900,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
       }
     }, holdDelayMs);
   }, [
+    clearJudgeReady,
     compComplete,
     deleteModalOpen,
     effectiveInspection,
     holdDelayMs,
-    judgeVoiceOn,
     scrambleModalOpen,
     setPhaseSync,
     settings.inspectionVoice,
@@ -934,6 +945,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   }, [event]);
 
   const handleStartNewRound = useCallback(() => {
+    clearJudgeReady();
     setCompSolveIds([]);
     setCompRoundSaved(false);
     setShowCompResultModal(false);
@@ -942,7 +954,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setJustHitPb(false);
     setJustHitAo5Pb(false);
     setScramble(drawNextWcaScramble(event));
-  }, [event, setCompSolveIds]);
+  }, [clearJudgeReady, event, setCompSolveIds]);
+
+  useEffect(() => {
+    if (deleteModalOpen || showCompResultModal || scrambleModalOpen || compComplete) {
+      clearJudgeReady();
+    }
+  }, [clearJudgeReady, compComplete, deleteModalOpen, scrambleModalOpen, showCompResultModal]);
 
   useEffect(() => {
     if (showCompResultModal) {
@@ -992,7 +1010,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         return;
       }
 
-      // ESC cancels running/inspecting/holding/ready; when idle/stopped, zeroes display to 0.00 like Stackmat Reset
+      // ESC cancels running/inspecting/holding/ready; when idle/stopped, zeroes display to 0.00 like Stackmat Reset and says "Ready?" after 1s
       if (e.code === 'Escape') {
         const cur = phaseRef.current;
         if (cur === 'running' || cur === 'inspecting' || cur === 'holding' || cur === 'ready') {
@@ -1006,11 +1024,26 @@ export const TimerView: React.FC<TimerViewProps> = ({
           setSelectedCompSlot(null);
         } else if (!settingsMenuOpen && editingStripIdx === null) {
           e.preventDefault();
+          if (e.repeat) return;
+          clearJudgeReady();
           setElapsedMs(0);
           setJustHitPb(false);
           setJustHitAo5Pb(false);
           setCancelledNotice(false);
           setPhaseSync('idle');
+          if (judgeVoiceOn && !compComplete) {
+            unlockInspectionAudio();
+            judgeReadyTimeoutRef.current = window.setTimeout(() => {
+              judgeReadyTimeoutRef.current = null;
+              if (phaseRef.current !== 'idle') return;
+              announceJudgeReady();
+              setJudgeReadyFlash(true);
+              judgeReadyFlashTimeoutRef.current = window.setTimeout(() => {
+                judgeReadyFlashTimeoutRef.current = null;
+                setJudgeReadyFlash(false);
+              }, 2000);
+            }, 1000);
+          }
         }
         return;
       }
@@ -1096,11 +1129,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
   }, [
     beginHold,
     cancelTiming,
+    clearJudgeReady,
     compComplete,
     deleteModalOpen,
     editingStripIdx,
     handleNextScramble,
     handleStartNewRound,
+    judgeVoiceOn,
     latestSolve,
     onTogglePenalty,
     releaseHold,
@@ -1502,27 +1537,25 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     </button>
                   )}
 
-                  {effectiveInspection && (
-                    <button
-                      id="btn-toggle-judge"
-                      type="button"
-                      role="menuitemcheckbox"
-                      aria-checked={judgeVoiceOn}
-                      className={`settings-menu-row ${judgeVoiceOn ? 'settings-menu-row--on' : ''}`}
-                      onClick={() => {
-                        const next = !judgeVoiceOn;
-                        if (next) {
-                          unlockInspectionAudio();
-                          announceJudgeReady();
-                        }
-                        onUpdateSettings({ judgeVoice: next });
-                      }}
-                    >
-                      <Mic size={15} />
-                      <span className="settings-menu-row__label">裁判 Ready? 語音引導</span>
-                      <span className="settings-switch" aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    id="btn-toggle-judge"
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={judgeVoiceOn}
+                    className={`settings-menu-row ${judgeVoiceOn ? 'settings-menu-row--on' : ''}`}
+                    onClick={() => {
+                      const next = !judgeVoiceOn;
+                      if (next) {
+                        unlockInspectionAudio();
+                        announceJudgeReady();
+                      }
+                      onUpdateSettings({ judgeVoice: next });
+                    }}
+                  >
+                    <Mic size={15} />
+                    <span className="settings-menu-row__label">ESC 歸零裁判 Ready?</span>
+                    <span className="settings-switch" aria-hidden="true" />
+                  </button>
 
                   <button
                     id="btn-toggle-sfx"
@@ -1771,7 +1804,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
             <span className="stackmat-led" />
           </div>
 
-          {judgeReadyFlash && isInspecting && (
+          {judgeReadyFlash && !isRunning && !isHolding && !isReady && (
             <span className="judge-ready-badge">
               <Mic size={12} /> 裁判：Ready?
             </span>
