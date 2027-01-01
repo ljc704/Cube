@@ -198,6 +198,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const holdTimeoutRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const scrambleRef = useRef<string>(scramble);
+  const compModalOpenedAtRef = useRef<number>(0);
+  const compCompleteAtRef = useRef<number>(0);
 
   const cancelUnlockHold = useCallback(() => {
     if (unlockTimeoutRef.current !== null) {
@@ -793,7 +795,19 @@ export const TimerView: React.FC<TimerViewProps> = ({
     setScramble(drawNextWcaScramble(event));
   }, [event, setCompSolveIds]);
 
-  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; Enter/N starts next comp round; any other key stops
+  useEffect(() => {
+    if (showCompResultModal) {
+      compModalOpenedAtRef.current = performance.now();
+    }
+  }, [showCompResultModal]);
+
+  useEffect(() => {
+    if (compComplete) {
+      compCompleteAtRef.current = performance.now();
+    }
+  }, [compComplete]);
+
+  // Keyboard: Escape cancels timing at ANY active state; Spacebar holds/starts; Enter/N starts next comp round (after 1s guard); any other key stops
   useEffect(() => {
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
@@ -814,7 +828,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
           setShowCompResultModal(false);
         } else if (isNextRoundKey) {
           e.preventDefault();
-          handleStartNewRound();
+          if (performance.now() - compModalOpenedAtRef.current >= 1000) {
+            handleStartNewRound();
+          }
         }
         return;
       }
@@ -837,7 +853,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
       if (compComplete && isNextRoundKey) {
         e.preventDefault();
-        handleStartNewRound();
+        if (performance.now() - compCompleteAtRef.current >= 1000) {
+          handleStartNewRound();
+        }
         return;
       }
 
@@ -947,7 +965,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   const statusHint = (() => {
     if (cancelledNotice) return '已按 ESC 取消本次計時（未記錄成績，已換下一組打亂）';
-    if (compComplete) return '本輪 5 轉比賽已完成！按 Enter 或 N 開始下一輪比賽';
+    if (compComplete) return '本輪 5 轉比賽已完成！可開始下一輪比賽';
     if (isReady) return '放開開始計時！（按 ESC 取消）';
     if (isHolding) return '繼續按住...（按 ESC 取消）';
     if (isRunning) return '點擊任意處或按任意鍵停止 · 按 ESC 取消計時';
@@ -1337,13 +1355,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
               type="button"
               className={compComplete ? 'btn-primary' : 'btn-secondary'}
               onClick={handleStartNewRound}
-              title={compComplete ? '開始下一輪比賽（快捷鍵：Enter 或 N）' : '重設目前未完成的本輪'}
+              title={compComplete ? '開始下一輪比賽' : '重設目前未完成的本輪'}
             >
               {compComplete ? (
                 <>
                   <span>下一輪比賽</span>
                   <ArrowRight size={14} />
-                  <kbd className="btn-kbd">Enter</kbd>
                 </>
               ) : (
                 <>
@@ -1843,11 +1860,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 type="button"
                 className="btn-primary"
                 onClick={handleStartNewRound}
-                title="開始下一輪（快捷鍵：Enter 或 N）"
+                title="開始下一輪"
               >
                 <span>下一輪</span>
                 <ArrowRight size={14} />
-                <kbd className="btn-kbd">Enter</kbd>
               </button>
             </div>
           </div>
