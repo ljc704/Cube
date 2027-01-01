@@ -5592,3 +5592,17 @@ button.comp-history-row {
     flex-wrap: wrap;
   }
 }
+
+.comp-rank-pill {
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.comp-rank-pill--plain {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.comp-modal-rank {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}

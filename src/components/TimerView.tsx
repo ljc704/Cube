@@ -425,6 +425,27 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
   }, [compComplete, compMetrics.ao5, compMetrics.sb, compSolves, eventCompRounds, modeSolves]);
 
+  const ao5HistoryRank = useMemo<{ text: string; isTop5: boolean } | null>(() => {
+    const cur = compMetrics.ao5;
+    if (!compComplete || cur === undefined || cur === null) return null;
+    const curIds = new Set(compSolves.map((x) => x.id));
+    const prev = eventCompRounds
+      .filter((r) => !(r.solves.length === 5 && r.solves.every((x) => curIds.has(x.id))))
+      .map((r) => r.ao5)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const total = prev.length + 1;
+    if (total < 2) return null;
+    const rank = prev.filter((v) => v < cur).length + 1;
+    const topPct = Math.max(1, Math.min(100, Math.round((rank / total) * 100)));
+    if (rank <= 5 && (rank === 1 || total >= 6)) {
+      return { text: `歷史第 ${rank} 名`, isTop5: true };
+    }
+    return {
+      text: topPct <= 25 ? `歷史前 ${topPct}%（第 ${rank}/${total} 名）` : `歷史前 ${topPct}%`,
+      isTop5: false,
+    };
+  }, [compComplete, compMetrics.ao5, compSolves, eventCompRounds]);
+
   const ao5PbTarget = useMemo<Ao5PbTarget | null>(() => {
     if (compSolves.length !== 4) return null;
     return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
@@ -1399,6 +1420,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     {compPbStatus.isAo5NewPb ? 'NEW PB' : '追平 PB'}
                   </span>
                 )}
+                {ao5HistoryRank && (
+                  <span
+                    className={`comp-pb-pill comp-rank-pill ${
+                      ao5HistoryRank.isTop5 ? '' : 'comp-rank-pill--plain'
+                    }`}
+                  >
+                    {ao5HistoryRank.text}
+                  </span>
+                )}
               </span>
               <strong className="comp-metric__value comp-metric__value--primary">
                 {compMetrics.ao5 === undefined ? '—' : formatTime(compMetrics.ao5)}
@@ -2166,6 +2196,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   <span className="comp-modal-pb-banner">
                     {compPbStatus.isAo5NewPb ? 'NEW Ao5 PB！' : '追平 Ao5 PB'}
                   </span>
+                )}
+                {ao5HistoryRank && (
+                  <span className="comp-modal-rank">{ao5HistoryRank.text}</span>
                 )}
               </div>
               <div className="comp-modal-stat">
