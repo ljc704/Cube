@@ -209,6 +209,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [scrambleStepIdx, setScrambleStepIdx] = useState<number | null>(null);
   const [scrambleViewMode, setScrambleViewMode] = useState<'2d' | '3d'>('2d');
   const [scrambleModalOpen, setScrambleModalOpen] = useState(false);
+  const [hoverMoveIdx, setHoverMoveIdx] = useState<number | null>(null);
   const [cube3dAngles, setCube3dAngles] = useState<{ yaw: number; pitch: number }>({
     yaw: -34,
     pitch: 26,
@@ -508,6 +509,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
     [scramble]
   );
   const scrambleMoveCount = scrambleMoves.length;
+  const previewIdx = hoverMoveIdx ?? scrambleStepIdx;
+  const previewScramble =
+    previewIdx !== null ? scrambleMoves.slice(0, previewIdx + 1).join(' ') : scramble;
 
   const hotStreak = useMemo(() => {
     if (stats.mean === null || stats.validCount < 5) return 0;
@@ -1662,6 +1666,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   isCurrent ? 'scramble-move--active' : ''
                 }`}
                 onClick={() => setScrambleStepIdx((prev) => (prev === idx ? null : idx))}
+                onMouseEnter={() => setHoverMoveIdx(idx)}
+                onMouseLeave={() => setHoverMoveIdx(null)}
+                onFocus={() => setHoverMoveIdx(idx)}
+                onBlur={() => setHoverMoveIdx(null)}
               >
                 {mv}
               </button>
@@ -1904,10 +1912,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   title="點擊放大檢視（支援 2D 展開圖與 360° 3D 旋轉）"
                 >
                   {scrambleViewMode === '2d' ? (
-                    <ScramblePreview scramble={scramble} event={event} />
+                    <ScramblePreview scramble={previewScramble} event={event} />
                   ) : (
                     <ScrambleCube3D
-                      scramble={scramble}
+                      scramble={previewScramble}
                       event={event}
                       size={132}
                       yawDeg={cube3dAngles.yaw}
@@ -1915,6 +1923,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     />
                   )}
                 </button>
+                {previewIdx !== null && (
+                  <div className="scramble-preview-caption">
+                    第 {previewIdx + 1}/{scrambleMoveCount} 步（{scrambleMoves[previewIdx]}）後的狀態
+                  </div>
+                )}
               </aside>
             )}
 
@@ -2268,7 +2281,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
             <div className="scramble-zoom-stage">
               {scrambleViewMode === '2d' ? (
                 <div className="scramble-zoom-2d">
-                  <ScramblePreview scramble={scramble} event={event} />
+                  <ScramblePreview scramble={previewScramble} event={event} />
                 </div>
               ) : (
                 <div className="scramble-zoom-3d">
