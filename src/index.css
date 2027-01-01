@@ -2105,7 +2105,36 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
+.left-side-stack {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  transition: opacity 220ms ease;
+}
+
+.side-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  flex: 1;
+}
+
 @media (min-width: 1280px) {
+  .left-side-stack {
+    display: flex;
+    position: absolute;
+    right: calc(100% + 16px);
+    top: 0;
+    bottom: 0;
+    width: 210px;
+  }
+
   .right-side-stack {
     position: absolute;
     left: calc(100% + 16px);
@@ -2128,6 +2157,11 @@ textarea:focus-visible {
 }
 
 @media (min-width: 1440px) {
+  .left-side-stack {
+    right: calc(100% + 18px);
+    width: 228px;
+  }
+
   .right-side-stack {
     left: calc(100% + 18px);
     width: 228px;
@@ -2704,8 +2738,8 @@ textarea:focus-visible {
 .timer-view--focus .comp-panel,
 .timer-view--focus .scramble-card,
 .timer-view--focus .scramble-side-card,
+.timer-view--focus .left-side-stack,
 .timer-view--focus .right-side-stack,
-.timer-view--focus .recent-side-card,
 .timer-view--focus .latest-actions,
 .timer-view--focus .timer-stats-strip {
   opacity: 0;
@@ -3852,9 +3886,17 @@ button.comp-history-row {
 
 .side-mini-cell__val {
   font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--text-primary);
+}
+
+.side-mini-cell__val--pb {
+  color: var(--amber);
+}
+
+.side-mini-cell__val--ao5 {
+  color: var(--green);
 }
 
 /* =====================================================================

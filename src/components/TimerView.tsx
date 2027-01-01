@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  Calendar,
   Check,
   Copy,
   Eye,
@@ -403,25 +404,42 @@ export const TimerView: React.FC<TimerViewProps> = ({
     const todayM = now.getMonth();
     const todayD = now.getDate();
 
+    const isToday = (ts: number) => {
+      const dt = new Date(ts);
+      return dt.getFullYear() === todayY && dt.getMonth() === todayM && dt.getDate() === todayD;
+    };
+
     const validTimes: number[] = [];
+    const todaySolves: SolveRecord[] = [];
     const todayValidTimes: number[] = [];
-    let todayCount = 0;
 
     for (const s of modeSolves) {
       const eff = getEffectiveTime(s);
       if (eff !== null) validTimes.push(eff);
-      const dt = new Date(s.createdAt);
-      if (dt.getFullYear() === todayY && dt.getMonth() === todayM && dt.getDate() === todayD) {
-        todayCount++;
+      if (isToday(s.createdAt)) {
+        todaySolves.push(s);
         if (eff !== null) todayValidTimes.push(eff);
       }
     }
 
+    const todayCount = todaySolves.length;
     const todayMean =
       todayValidTimes.length > 0
         ? todayValidTimes.reduce((a, b) => a + b, 0) / todayValidTimes.length
         : null;
     const todayBest = todayValidTimes.length > 0 ? Math.min(...todayValidTimes) : null;
+
+    const todayRounds = eventCompRounds.filter((r) => isToday(r.completedAt));
+    const todayRoundsCount = todayRounds.length;
+    const todayCompAo5Vals = todayRounds
+      .map((r) => r.ao5)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    const todayBestAo5 =
+      mode === 'competition'
+        ? todayCompAo5Vals.length > 0
+          ? Math.min(...todayCompAo5Vals)
+          : null
+        : (computeSessionStats(todaySolves).bestAo5 ?? null);
 
     let stdDevMs: number | null = null;
     if (validTimes.length >= 2) {
@@ -446,8 +464,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
     return {
       todayCount,
+      todayRoundsCount,
       todayMean,
       todayBest,
+      todayBestAo5,
       stdDevMs,
       bestAo5,
       bestCompAo5,
@@ -1309,8 +1329,86 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </p>
       </div>
 
-      {/* Main interactive timer pad + right side stack in desktop whitespace */}
+      {/* Main interactive timer pad + symmetric left & right desktop side stacks */}
       <div className="timer-stage">
+        {!isZenFullscreen && !kioskLocked && (
+          <div className="left-side-stack">
+            <aside className="side-stat-card" aria-label="今日統計">
+              <div className="recent-side-card__head">
+                <span className="recent-side-card__title">
+                  <Calendar size={13} />
+                  <span>今日統計</span>
+                </span>
+                <span className="recent-side-card__count">
+                  {mode === 'competition'
+                    ? `${sideMetrics.todayRoundsCount} 輪`
+                    : `${sideMetrics.todayCount} 轉`}
+                </span>
+              </div>
+              <div className="side-mini-grid side-mini-grid--bare">
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">今日轉數</span>
+                  <strong className="side-mini-cell__val">{sideMetrics.todayCount}</strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">今日平均</span>
+                  <strong className="side-mini-cell__val">
+                    {sideMetrics.todayMean !== null ? formatTime(sideMetrics.todayMean) : '—'}
+                  </strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">今日最佳</span>
+                  <strong className="side-mini-cell__val">
+                    {sideMetrics.todayBest !== null ? formatTime(sideMetrics.todayBest) : '—'}
+                  </strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">今日 Ao5</span>
+                  <strong className="side-mini-cell__val">
+                    {sideMetrics.todayBestAo5 !== null ? formatTime(sideMetrics.todayBestAo5) : '—'}
+                  </strong>
+                </div>
+              </div>
+            </aside>
+
+            <aside className="side-stat-card" aria-label="總計與 PB">
+              <div className="recent-side-card__head">
+                <span className="recent-side-card__title">
+                  <Trophy size={13} />
+                  <span>總計 &amp; PB</span>
+                </span>
+                <span className="recent-side-card__count">
+                  {mode === 'competition' ? '比賽' : '練習'}
+                </span>
+              </div>
+              <div className="side-mini-grid side-mini-grid--bare">
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">單次 PB</span>
+                  <strong className="side-mini-cell__val side-mini-cell__val--pb">
+                    {stats.bestSingle !== null ? formatTime(stats.bestSingle) : '—'}
+                  </strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">Ao5 PB</span>
+                  <strong className="side-mini-cell__val side-mini-cell__val--ao5">
+                    {sideMetrics.bestAo5 !== null ? formatTime(sideMetrics.bestAo5) : '—'}
+                  </strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">總平均</span>
+                  <strong className="side-mini-cell__val">
+                    {stats.mean !== null ? formatTime(stats.mean) : '—'}
+                  </strong>
+                </div>
+                <div className="side-mini-cell">
+                  <span className="side-mini-cell__label">總轉數</span>
+                  <strong className="side-mini-cell__val">{modeSolves.length}</strong>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+
         <div
           ref={timerPadRef}
           id="timer-pad"
@@ -1420,23 +1518,21 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     <div className="recent-side-card__head">
                       <span className="recent-side-card__title">
                         <TimerIcon size={13} />
-                        <span>今日速覽</span>
+                        <span>近期節奏</span>
                       </span>
-                      <span className="recent-side-card__count">
-                        {sideMetrics.todayCount} 轉
-                      </span>
+                      <span className="recent-side-card__count">近 5 轉</span>
                     </div>
                     <div className="side-mini-grid side-mini-grid--bare">
                       <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">今日平均</span>
+                        <span className="side-mini-cell__label">目前 Ao5</span>
                         <strong className="side-mini-cell__val">
-                          {sideMetrics.todayMean !== null ? formatTime(sideMetrics.todayMean) : '—'}
+                          {stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
                         </strong>
                       </div>
                       <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">今日最佳</span>
+                        <span className="side-mini-cell__label">目前 Ao12</span>
                         <strong className="side-mini-cell__val">
-                          {sideMetrics.todayBest !== null ? formatTime(sideMetrics.todayBest) : '—'}
+                          {stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
                         </strong>
                       </div>
                       <div className="side-mini-cell">
@@ -1448,10 +1544,10 @@ export const TimerView: React.FC<TimerViewProps> = ({
                         </strong>
                       </div>
                       <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">近 5 最慢</span>
+                        <span className="side-mini-cell__label">穩定度 σ</span>
                         <strong className="side-mini-cell__val">
-                          {sideMetrics.recent5Worst !== null
-                            ? formatTime(sideMetrics.recent5Worst)
+                          {sideMetrics.stdDevMs !== null
+                            ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}`
                             : '—'}
                         </strong>
                       </div>
