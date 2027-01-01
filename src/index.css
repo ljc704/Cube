@@ -5541,13 +5541,21 @@ button.comp-history-row {
   color: var(--accent);
 }
 
-/* Stable layout: avoid jumps between rounds while keeping generous spacing */
+/* Stable layout: fixed grid columns & heights prevent horizontal/vertical jumps between rounds */
 .comp-summary {
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(140px, 1fr) minmax(170px, 1.5fr) auto;
+  align-items: center;
+  gap: 16px;
   min-height: 64px;
-  gap: 24px;
 }
 .comp-summary .comp-metric {
+  min-width: 0;
+}
+.comp-summary__mid {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   min-width: 0;
 }
 .comp-summary .comp-metric__sub {
@@ -5556,21 +5564,31 @@ button.comp-history-row {
   min-height: 1.85rem;
 }
 .comp-summary #btn-new-comp-round {
+  min-width: 124px;
+  justify-content: center;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 .comp-bar-right {
   flex-wrap: nowrap;
+  justify-content: flex-end;
   min-height: 32px;
 }
 .comp-progress-tag {
   white-space: nowrap;
 }
+.latest-actions {
+  min-height: 60px;
+}
 
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .comp-summary {
+    display: flex;
     flex-wrap: wrap;
+    justify-content: space-between;
     min-height: 0;
-    gap: 16px;
+    gap: 14px;
+  }
+  .comp-summary__mid {
+    flex-wrap: wrap;
   }
 }
