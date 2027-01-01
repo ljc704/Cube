@@ -890,12 +890,22 @@ export const TimerView: React.FC<TimerViewProps> = ({
         return;
       }
 
-      // ESC cancels running, inspecting, holding, or ready without recording a solve!
+      // ESC cancels running/inspecting/holding/ready; when idle/stopped, zeroes display to 0.00 like Stackmat Reset
       if (e.code === 'Escape') {
         const cur = phaseRef.current;
         if (cur === 'running' || cur === 'inspecting' || cur === 'holding' || cur === 'ready') {
           e.preventDefault();
           cancelTiming();
+        } else if (selectedCompSlot !== null) {
+          e.preventDefault();
+          setSelectedCompSlot(null);
+        } else if (!settingsMenuOpen && editingStripIdx === null) {
+          e.preventDefault();
+          setElapsedMs(0);
+          setJustHitPb(false);
+          setJustHitAo5Pb(false);
+          setCancelledNotice(false);
+          setPhaseSync('idle');
         }
         return;
       }
@@ -970,12 +980,15 @@ export const TimerView: React.FC<TimerViewProps> = ({
     cancelTiming,
     compComplete,
     deleteModalOpen,
+    editingStripIdx,
     handleNextScramble,
     handleStartNewRound,
     latestSolve,
     onTogglePenalty,
     releaseHold,
+    selectedCompSlot,
     setPhaseSync,
+    settingsMenuOpen,
     showCompResultModal,
     stopSolve,
   ]);
