@@ -2177,8 +2177,9 @@ textarea:focus-visible {
 .scramble-side-card__label {
   font-size: 0.76rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .scramble-side-card__moves {
@@ -2187,7 +2188,7 @@ textarea:focus-visible {
   color: var(--text-muted);
 }
 
-.scramble-side-card svg {
+.scramble-preview-trigger > svg:not(.cube-3d-svg) {
   width: 175px;
   height: auto;
   display: block;
@@ -4872,6 +4873,39 @@ button.comp-history-row {
   color: var(--amber);
   font-size: 0.78rem;
   font-weight: 700;
+}
+
+.timer-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.timer-rank-pill--top5 {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 35%, transparent);
+}
+
+.timer-rank-pill--good {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.timer-rank-pill--mid {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.timer-rank-pill--low {
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
 }
 
 /* =====================================================================

@@ -11,6 +11,7 @@ import {
   EyeOff,
   Flame,
   Maximize2,
+  Medal,
   Mic,
   RefreshCw,
   RotateCcw,
@@ -545,6 +546,52 @@ export const TimerView: React.FC<TimerViewProps> = ({
     }
     return { tone: 'slow', text: `比平均慢 +${absSec}s` };
   }, [elapsedMs, latestSolve, stats.mean, stats.validCount]);
+
+  const latestHistoryRank = useMemo<{
+    rank: number;
+    total: number;
+    topPct: number;
+    isTop5: boolean;
+    tone: 'top5' | 'good' | 'mid' | 'low';
+    text: string;
+  } | null>(() => {
+    if (!latestSolve || elapsedMs <= 0) return null;
+    const latestEff = getEffectiveTime(latestSolve);
+    if (latestEff === null) return null;
+
+    const validTimes = modeSolves
+      .map((s) => getEffectiveTime(s))
+      .filter((t): t is number => t !== null);
+    const total = validTimes.length;
+    if (total < 2) return null;
+
+    const fasterCount = validTimes.filter((t) => t < latestEff).length;
+    const rank = fasterCount + 1;
+    const topPct = Math.max(1, Math.min(100, Math.round((rank / total) * 100)));
+    const isTop5 = rank <= 5 && (rank === 1 || total >= 6);
+
+    if (isTop5) {
+      return {
+        rank,
+        total,
+        topPct,
+        isTop5: true,
+        tone: 'top5',
+        text: total >= 10 ? `歷史第 ${rank} 名（前 ${topPct}%）` : `歷史第 ${rank} 名！`,
+      };
+    }
+
+    const tone: 'good' | 'mid' | 'low' =
+      topPct <= 25 ? 'good' : topPct <= 60 ? 'mid' : 'low';
+    return {
+      rank,
+      total,
+      topPct,
+      isTop5: false,
+      tone,
+      text: `歷史前 ${topPct}%`,
+    };
+  }, [elapsedMs, latestSolve, modeSolves]);
 
   const stripMetrics = useMemo<TimerStripMetricKey[]>(() => {
     const saved = settings.timerStripMetrics;
@@ -1756,21 +1803,33 @@ export const TimerView: React.FC<TimerViewProps> = ({
           >
             {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
           </div>
-          {(latestVsMean || hotStreak >= 2) && !isZenFullscreen && !isHolding && !isReady && (
-            <div className="timer-sub-pills">
-              {latestVsMean && (
-                <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
-                  {latestVsMean.text}
-                </span>
-              )}
-              {hotStreak >= 2 && (
-                <span className="timer-streak-pill" title="連續快於個人總平均的復原次數">
-                  <Flame size={13} />
-                  <span>連 {hotStreak} 轉快於平均</span>
-                </span>
-              )}
-            </div>
-          )}
+          {(latestVsMean || latestHistoryRank || hotStreak >= 2) &&
+            !isZenFullscreen &&
+            !isHolding &&
+            !isReady && (
+              <div className="timer-sub-pills">
+                {latestHistoryRank && (
+                  <span
+                    className={`timer-rank-pill timer-rank-pill--${latestHistoryRank.tone}`}
+                    title={`在目前模式的 ${latestHistoryRank.total} 次有效復原中排第 ${latestHistoryRank.rank} 名`}
+                  >
+                    {latestHistoryRank.isTop5 && <Medal size={13} />}
+                    <span>{latestHistoryRank.text}</span>
+                  </span>
+                )}
+                {latestVsMean && (
+                  <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
+                    {latestVsMean.text}
+                  </span>
+                )}
+                {hotStreak >= 2 && (
+                  <span className="timer-streak-pill" title="連續快於個人總平均的復原次數">
+                    <Flame size={13} />
+                    <span>連 {hotStreak} 轉快於平均</span>
+                  </span>
+                )}
+              </div>
+            )}
           {!isZenFullscreen && (
             <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>
               {statusHint}
