@@ -6,16 +6,10 @@ export function getEffectiveTime(solve: SolveRecord): number | null {
   return solve.timeMs;
 }
 
-let defaultTimePrecision: 2 | 3 = 2;
-
-export function setDefaultTimePrecision(precision: 2 | 3) {
-  defaultTimePrecision = precision === 3 ? 3 : 2;
-}
-
 export function formatTime(
   ms: number | null | undefined,
   showDNF = true,
-  precision: 2 | 3 = defaultTimePrecision
+  precision: 2 | 3 = 2
 ): string {
   if (ms === null || ms === undefined) return showDNF ? 'DNF' : '—';
   if (!Number.isFinite(ms) || ms < 0) return '—';
@@ -48,7 +42,7 @@ export function formatTime(
 
 export function formatSolveDisplay(
   solve: SolveRecord,
-  precision: 2 | 3 = defaultTimePrecision
+  precision: 2 | 3 = 2
 ): string {
   if (solve.penalty === 'DNF') return 'DNF';
   const eff = getEffectiveTime(solve);

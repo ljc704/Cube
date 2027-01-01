@@ -545,6 +545,11 @@ button {
   transition: color 120ms ease;
 }
 
+.timer-digits__ms3 {
+  opacity: 0.42;
+  transition: opacity 150ms ease;
+}
+
 .timer-hint {
   margin: 0;
   font-size: 0.88rem;

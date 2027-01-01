@@ -49,7 +49,6 @@ import type { CloudBackupPayload, GithubSyncConfig } from '../utils/githubSync';
 interface StatsViewProps {
   event: PuzzleEvent;
   onChangeEvent: (ev: PuzzleEvent) => void;
-  timePrecision: 2 | 3;
   solves: SolveRecord[];
   compRounds: CompRound[];
   progress: ProgressMap;
@@ -1660,7 +1659,6 @@ const DEFAULT_VISIBLE_SOLVES = 5;
 export const StatsView: React.FC<StatsViewProps> = ({
   event,
   onChangeEvent,
-  timePrecision,
   solves,
   compRounds,
   progress,
@@ -1881,7 +1879,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const canOpenBestAo5 = Boolean(bestCompRound || bestCompRollingAo5Window);
 
   return (
-    <section className="stats-view" data-precision={timePrecision}>
+    <section className="stats-view">
       {/* Event & Mode Switcher */}
       <div className="mode-bar">
         <div className="mode-bar__left">

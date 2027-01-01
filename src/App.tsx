@@ -35,7 +35,7 @@ import {
   type GithubSyncConfig,
 } from './utils/githubSync';
 import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
-import { calculateAoN, getEffectiveTime, setDefaultTimePrecision } from './utils/stats';
+import { calculateAoN, getEffectiveTime } from './utils/stats';
 
 const THEME_OPTIONS: Array<{
   id: ThemeName;
@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   showScramblePreview: true,
   activeEvent: '3x3',
   timePrecision: 2,
+  dimThirdDecimal: true,
 };
 
 function parseTabFromHash(): ActiveTab {
@@ -85,8 +86,6 @@ export function App() {
   const [progress, setProgress] = useLocalStorage<ProgressMap>('cubeflow_cfop_v1', {});
   const [settings, setSettings] = useLocalStorage<AppSettings>('cubeflow_settings_v1', DEFAULT_SETTINGS);
   const activeEvent: PuzzleEvent = settings.activeEvent ?? '3x3';
-  const timePrecision: 2 | 3 = settings.timePrecision === 3 ? 3 : 2;
-  setDefaultTimePrecision(timePrecision);
   const [ghConfig, setGhConfig] = useLocalStorage<GithubSyncConfig | null>('cubeflow_gh_sync_v1', null);
   const [ghSyncing, setGhSyncing] = useState(false);
   const [cloudToast, setCloudToast] = useState<string | null>(null);
@@ -658,7 +657,6 @@ export function App() {
           <StatsView
             event={activeEvent}
             onChangeEvent={(ev) => handleUpdateSettings({ activeEvent: ev })}
-            timePrecision={timePrecision}
             solves={solves}
             compRounds={compRounds}
             progress={progress}

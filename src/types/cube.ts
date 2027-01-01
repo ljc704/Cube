@@ -80,4 +80,5 @@ export interface AppSettings {
   timerStripMetrics?: TimerStripMetricKey[];
   holdDelayMs?: 0 | 300 | 550;
   timePrecision?: 2 | 3;
+  dimThirdDecimal?: boolean;
 }

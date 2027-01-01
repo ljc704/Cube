@@ -868,6 +868,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
   const holdDelayMs = settings.holdDelayMs ?? HOLD_DELAY_MS;
   const timePrecision: 2 | 3 = settings.timePrecision === 3 ? 3 : 2;
+  const dimThirdDecimal = settings.dimThirdDecimal ?? true;
   const judgeVoiceOn = settings.judgeVoice ?? true;
 
   const beginHold = useCallback(() => {
@@ -1197,11 +1198,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
     (inspectionStartRef.current > 0 && (phase === 'holding' || phase === 'ready'));
   const inspectionRemaining = Math.ceil((15000 - inspectionElapsedMs) / 1000);
 
-  let mainDisplay = formatTime(elapsedMs, false);
+  let mainDisplay = formatTime(elapsedMs, false, timePrecision);
   if (phase === 'idle' && latestSolve && elapsedMs > 0) {
-    mainDisplay = formatSolveDisplay(latestSolve);
+    mainDisplay = formatSolveDisplay(latestSolve, timePrecision);
   } else if (phase === 'idle' && elapsedMs === 0) {
-    mainDisplay = '0.00';
+    mainDisplay = timePrecision === 3 ? '0.000' : '0.00';
   }
   if (isInspecting) {
     if (inspectionElapsedMs >= 17000) mainDisplay = 'DNF';
@@ -1601,8 +1602,8 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="settings-menu-hold" role="group" aria-label="成績顯示精度">
-                    <span className="settings-menu-hold__label">顯示精度</span>
+                  <div className="settings-menu-hold" role="group" aria-label="計時器顯示精度">
+                    <span className="settings-menu-hold__label">計時器精度</span>
                     <div className="settings-hold-pills">
                       {(
                         [
@@ -1624,6 +1625,23 @@ export const TimerView: React.FC<TimerViewProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {timePrecision === 3 && (
+                    <button
+                      id="btn-toggle-dim-ms3"
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={dimThirdDecimal}
+                      className={`settings-menu-row ${
+                        dimThirdDecimal ? 'settings-menu-row--on' : ''
+                      }`}
+                      onClick={() => onUpdateSettings({ dimThirdDecimal: !dimThirdDecimal })}
+                    >
+                      <Eye size={15} />
+                      <span className="settings-menu-row__label">第三位淡色顯示</span>
+                      <span className="settings-switch" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1826,7 +1844,23 @@ export const TimerView: React.FC<TimerViewProps> = ({
             } ${stopPop ? 'timer-digits--pop' : ''}`}
             id="timer-display"
           >
-            {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
+            {isRunning && settings.hideTimeWhileRunning
+              ? '計時中'
+              : (() => {
+                  if (timePrecision === 3 && dimThirdDecimal) {
+                    const m = mainDisplay.match(/^(\d+(?::\d{2})?\.\d{2})(\d)(\+?)$/);
+                    if (m) {
+                      return (
+                        <>
+                          {m[1]}
+                          <span className="timer-digits__ms3">{m[2]}</span>
+                          {m[3]}
+                        </>
+                      );
+                    }
+                  }
+                  return mainDisplay;
+                })()}
           </div>
           {(latestVsMean ||
             latestHistoryRank ||
