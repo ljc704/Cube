@@ -70,7 +70,6 @@ export type TimerStripMetricKey =
 export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
-  judgeVoice?: boolean;
   soundEffects?: boolean;
   hideTimeWhileRunning: boolean;
   theme: ThemeName;
