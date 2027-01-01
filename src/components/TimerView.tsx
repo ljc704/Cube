@@ -3,11 +3,15 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  Box,
   Calendar,
   Check,
   Copy,
   Eye,
   EyeOff,
+  Flame,
+  Maximize2,
+  Mic,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -27,7 +31,11 @@ import type {
   SolveRecord,
   TimerStripMetricKey,
 } from '../types/cube';
-import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
+import {
+  announceInspection,
+  announceJudgeReady,
+  unlockInspectionAudio,
+} from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
 import { generateCompShareCard } from '../utils/shareCard';
 import {
@@ -45,7 +53,7 @@ import {
   unlockTimerSound,
 } from '../utils/timerSounds';
 import { ConfirmModal } from './ConfirmModal';
-import { ScramblePreview } from './CubeDiagram';
+import { ScrambleCube3D, ScramblePreview } from './CubeDiagram';
 import { useOverlayBack } from '../hooks/useHistoryBack';
 
 type TimerPhase = 'idle' | 'inspecting' | 'holding' | 'ready' | 'running' | 'stopped';
@@ -199,6 +207,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const deleteModalOpen = Boolean(deleteTarget);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [editingStripIdx, setEditingStripIdx] = useState<number | null>(null);
+  const [scrambleStepIdx, setScrambleStepIdx] = useState<number | null>(null);
+  const [scrambleViewMode, setScrambleViewMode] = useState<'2d' | '3d'>('2d');
+  const [scrambleModalOpen, setScrambleModalOpen] = useState(false);
+  const [cube3dAngles, setCube3dAngles] = useState<{ yaw: number; pitch: number }>({
+    yaw: -34,
+    pitch: 26,
+  });
+  const [judgeReadyFlash, setJudgeReadyFlash] = useState(false);
+
+  useEffect(() => {
+    setScrambleStepIdx(null);
+  }, [scramble]);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
@@ -491,10 +511,22 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
   }, [eventCompRounds, mode, modeSolves, stats.bestAo5]);
 
-  const scrambleMoveCount = useMemo(
-    () => scramble.trim().split(/\s+/).filter(Boolean).length,
+  const scrambleMoves = useMemo(
+    () => scramble.trim().split(/\s+/).filter(Boolean),
     [scramble]
   );
+  const scrambleMoveCount = scrambleMoves.length;
+
+  const hotStreak = useMemo(() => {
+    if (stats.mean === null || stats.validCount < 5) return 0;
+    let streak = 0;
+    for (const s of modeSolves) {
+      const eff = getEffectiveTime(s);
+      if (eff === null || eff >= stats.mean) break;
+      streak++;
+    }
+    return streak;
+  }, [modeSolves, stats.mean, stats.validCount]);
 
   const latestVsMean = useMemo<{
     tone: 'fast' | 'slow' | 'even';
@@ -766,8 +798,11 @@ export const TimerView: React.FC<TimerViewProps> = ({
     stats.bestSingle,
   ]);
 
+  const holdDelayMs = settings.holdDelayMs ?? HOLD_DELAY_MS;
+  const judgeVoiceOn = settings.judgeVoice ?? false;
+
   const beginHold = useCallback(() => {
-    if (compComplete || deleteModalOpen || showCompResultModal) return;
+    if (compComplete || deleteModalOpen || showCompResultModal || scrambleModalOpen) return;
     setCancelledNotice(false);
     const cur = phaseRef.current;
     if (cur === 'running') {
@@ -780,7 +815,12 @@ export const TimerView: React.FC<TimerViewProps> = ({
     if (effectiveInspection && cur === 'idle') {
       setJustHitPb(false);
       setJustHitAo5Pb(false);
-      if (settings.inspectionVoice ?? true) unlockInspectionAudio();
+      if ((settings.inspectionVoice ?? true) || judgeVoiceOn) unlockInspectionAudio();
+      if (judgeVoiceOn) {
+        announceJudgeReady();
+        setJudgeReadyFlash(true);
+        window.setTimeout(() => setJudgeReadyFlash(false), 1600);
+      }
       inspectionAlertsRef.current = { s8: false, s12: false, p2: false, dnf: false };
       inspectionStartRef.current = performance.now();
       inspectionPenaltyRef.current = 'none';
@@ -791,16 +831,23 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
     setJustHitPb(false);
     setJustHitAo5Pb(false);
+    if (holdDelayMs === 0) {
+      setPhaseSync('ready');
+      return;
+    }
     setPhaseSync('holding');
     holdTimeoutRef.current = window.setTimeout(() => {
       if (phaseRef.current === 'holding') {
         setPhaseSync('ready');
       }
-    }, HOLD_DELAY_MS);
+    }, holdDelayMs);
   }, [
     compComplete,
     deleteModalOpen,
     effectiveInspection,
+    holdDelayMs,
+    judgeVoiceOn,
+    scrambleModalOpen,
     setPhaseSync,
     settings.inspectionVoice,
     showCompResultModal,
@@ -874,6 +921,14 @@ export const TimerView: React.FC<TimerViewProps> = ({
       if (deleteModalOpen) return;
       if (isTypingTarget(e.target)) return;
 
+      if (scrambleModalOpen) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setScrambleModalOpen(false);
+        }
+        return;
+      }
+
       const noMods = !e.ctrlKey && !e.metaKey && !e.altKey;
       const isNextRoundKey = noMods && (e.code === 'Enter' || e.code === 'KeyN');
 
@@ -896,6 +951,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
         if (cur === 'running' || cur === 'inspecting' || cur === 'holding' || cur === 'ready') {
           e.preventDefault();
           cancelTiming();
+        } else if (scrambleStepIdx !== null) {
+          e.preventDefault();
+          setScrambleStepIdx(null);
         } else if (selectedCompSlot !== null) {
           e.preventDefault();
           setSelectedCompSlot(null);
@@ -932,6 +990,19 @@ export const TimerView: React.FC<TimerViewProps> = ({
           handleNextScramble();
           return;
         }
+        if (noMods && e.code === 'ArrowRight' && scrambleMoves.length > 0) {
+          e.preventDefault();
+          setScrambleStepIdx((prev) => {
+            if (prev === null) return 0;
+            return prev + 1 < scrambleMoves.length ? prev + 1 : null;
+          });
+          return;
+        }
+        if (noMods && e.code === 'ArrowLeft' && scrambleStepIdx !== null) {
+          e.preventDefault();
+          setScrambleStepIdx((prev) => (prev !== null && prev > 0 ? prev - 1 : null));
+          return;
+        }
         if (noMods && latestSolve && !e.repeat) {
           if (e.code === 'Digit2' || e.code === 'Numpad2') {
             e.preventDefault();
@@ -959,7 +1030,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
-      if (deleteModalOpen || showCompResultModal) return;
+      if (deleteModalOpen || showCompResultModal || scrambleModalOpen) return;
       if (isTypingTarget(e.target)) return;
       if (e.code === 'Space') {
         e.preventDefault();
@@ -986,6 +1057,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
     latestSolve,
     onTogglePenalty,
     releaseHold,
+    scrambleModalOpen,
+    scrambleMoves.length,
+    scrambleStepIdx,
     selectedCompSlot,
     setPhaseSync,
     settingsMenuOpen,
@@ -1043,6 +1117,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const isZenFullscreen = isRunning || isInspecting;
 
   useOverlayBack(showCompResultModal, () => setShowCompResultModal(false), 'comp-result-modal');
+  useOverlayBack(scrambleModalOpen, () => setScrambleModalOpen(false), 'scramble-preview-modal');
   useOverlayBack(isZenFullscreen, cancelTiming, 'timer-zen');
 
   const handlePadPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1380,6 +1455,28 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     </button>
                   )}
 
+                  {effectiveInspection && (
+                    <button
+                      id="btn-toggle-judge"
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={judgeVoiceOn}
+                      className={`settings-menu-row ${judgeVoiceOn ? 'settings-menu-row--on' : ''}`}
+                      onClick={() => {
+                        const next = !judgeVoiceOn;
+                        if (next) {
+                          unlockInspectionAudio();
+                          announceJudgeReady();
+                        }
+                        onUpdateSettings({ judgeVoice: next });
+                      }}
+                    >
+                      <Mic size={15} />
+                      <span className="settings-menu-row__label">裁判 Ready? 語音引導</span>
+                      <span className="settings-switch" aria-hidden="true" />
+                    </button>
+                  )}
+
                   <button
                     id="btn-toggle-sfx"
                     type="button"
@@ -1433,6 +1530,30 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     <span className="settings-menu-row__label">顯示打亂展開圖</span>
                     <span className="settings-switch" aria-hidden="true" />
                   </button>
+
+                  <div className="settings-menu-hold" role="group" aria-label="蓄力延遲時間">
+                    <span className="settings-menu-hold__label">蓄力延遲</span>
+                    <div className="settings-hold-pills">
+                      {(
+                        [
+                          { ms: 0, label: '0ms' },
+                          { ms: 300, label: '0.3s' },
+                          { ms: 550, label: '0.55s' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.ms}
+                          type="button"
+                          className={`settings-hold-btn ${
+                            holdDelayMs === opt.ms ? 'settings-hold-btn--active' : ''
+                          }`}
+                          onClick={() => onUpdateSettings({ holdDelayMs: opt.ms })}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1459,8 +1580,27 @@ export const TimerView: React.FC<TimerViewProps> = ({
           </div>
         </div>
 
-        <p className="scramble-text" id="current-scramble">
-          {scramble}
+        <p
+          className={`scramble-text ${scrambleStepIdx !== null ? 'scramble-text--stepping' : ''}`}
+          id="current-scramble"
+          title="點擊任一步或按 ← / → 鍵逐步高亮核對打亂"
+        >
+          {scrambleMoves.map((mv, idx) => {
+            const isDone = scrambleStepIdx !== null && idx < scrambleStepIdx;
+            const isCurrent = scrambleStepIdx === idx;
+            return (
+              <button
+                key={`${idx}-${mv}`}
+                type="button"
+                className={`scramble-move ${isDone ? 'scramble-move--done' : ''} ${
+                  isCurrent ? 'scramble-move--active' : ''
+                }`}
+                onClick={() => setScrambleStepIdx((prev) => (prev === idx ? null : idx))}
+              >
+                {mv}
+              </button>
+            );
+          })}
         </p>
       </div>
 
@@ -1564,6 +1704,32 @@ export const TimerView: React.FC<TimerViewProps> = ({
           onPointerUp={handlePadPointerEnd}
           onPointerCancel={handlePadPointerEnd}
         >
+          {/* Stackmat-style dual LED readiness indicator */}
+          <div
+            className={`stackmat-leds ${
+              isReady
+                ? 'stackmat-leds--ready'
+                : isHolding
+                  ? 'stackmat-leds--holding'
+                  : isRunning
+                    ? 'stackmat-leds--running'
+                    : isInspecting
+                      ? 'stackmat-leds--inspecting'
+                      : ''
+            }`}
+            aria-hidden="true"
+          >
+            <span className="stackmat-led" />
+            <span className="stackmat-led-bar" />
+            <span className="stackmat-led" />
+          </div>
+
+          {judgeReadyFlash && isInspecting && (
+            <span className="judge-ready-badge">
+              <Mic size={12} /> 裁判：Ready?
+            </span>
+          )}
+
           {(justHitPb || (mode === 'competition' && (justHitAo5Pb || ao5PbTarget))) &&
             !isZenFullscreen &&
             !isHolding &&
@@ -1590,10 +1756,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
           >
             {isRunning && settings.hideTimeWhileRunning ? '計時中' : mainDisplay}
           </div>
-          {latestVsMean && !isZenFullscreen && !isHolding && !isReady && (
-            <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
-              {latestVsMean.text}
-            </span>
+          {(latestVsMean || hotStreak >= 2) && !isZenFullscreen && !isHolding && !isReady && (
+            <div className="timer-sub-pills">
+              {latestVsMean && (
+                <span className={`timer-diff-pill timer-diff-pill--${latestVsMean.tone}`}>
+                  {latestVsMean.text}
+                </span>
+              )}
+              {hotStreak >= 2 && (
+                <span className="timer-streak-pill" title="連續快於個人總平均的復原次數">
+                  <Flame size={13} />
+                  <span>連 {hotStreak} 轉快於平均</span>
+                </span>
+              )}
+            </div>
           )}
           {!isZenFullscreen && (
             <p className={`timer-hint ${cancelledNotice ? 'timer-hint--cancel' : ''}`}>
@@ -1605,14 +1781,53 @@ export const TimerView: React.FC<TimerViewProps> = ({
         {!isZenFullscreen && (
           <div className="right-side-stack">
             {settings.showScramblePreview && (
-              <aside className="scramble-side-card" aria-label="打亂展開圖">
+              <aside className="scramble-side-card" aria-label="打亂預覽">
                 <div className="scramble-side-card__head">
                   <span className="scramble-side-card__label">
-                    {event === '2x2' ? '2×2 展開圖' : '3×3 展開圖'}
+                    {event === '2x2' ? '2×2' : '3×3'} · {scrambleMoveCount}步
                   </span>
-                  <span className="scramble-side-card__moves">{scrambleMoveCount} 步</span>
+                  <div className="scramble-side-card__tools">
+                    <button
+                      type="button"
+                      className={`scramble-dim-btn ${
+                        scrambleViewMode === '3d' ? 'scramble-dim-btn--active' : ''
+                      }`}
+                      onClick={() =>
+                        setScrambleViewMode((prev) => (prev === '2d' ? '3d' : '2d'))
+                      }
+                      title={scrambleViewMode === '2d' ? '切換 3D 立體預覽' : '切換 2D 展開圖'}
+                    >
+                      {scrambleViewMode === '2d' ? '3D' : '2D'}
+                    </button>
+                    <button
+                      type="button"
+                      className="scramble-dim-btn"
+                      onClick={() => setScrambleModalOpen(true)}
+                      title="放大檢視打亂圖與 360° 旋轉"
+                      aria-label="放大檢視打亂圖"
+                    >
+                      <Maximize2 size={12} />
+                    </button>
+                  </div>
                 </div>
-                <ScramblePreview scramble={scramble} event={event} />
+                <button
+                  type="button"
+                  className="scramble-preview-trigger"
+                  onClick={() => setScrambleModalOpen(true)}
+                  title="點擊放大檢視（支援 2D 展開圖與 360° 3D 旋轉）"
+                >
+                  {scrambleViewMode === '2d' ? (
+                    <ScramblePreview scramble={scramble} event={event} />
+                  ) : (
+                    <ScrambleCube3D
+                      scramble={scramble}
+                      event={event}
+                      size={132}
+                      yawDeg={cube3dAngles.yaw}
+                      pitchDeg={cube3dAngles.pitch}
+                    />
+                  )}
+                </button>
               </aside>
             )}
 
@@ -1956,6 +2171,95 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 <ArrowRight size={14} />
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Scramble Zoom & Interactive 3D Preview Modal */}
+      {scrambleModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="打亂放大預覽"
+          onClick={() => setScrambleModalOpen(false)}
+        >
+          <div className="modal-card scramble-zoom-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-card__header">
+              <div className="confirm-title-wrap">
+                <Box size={18} />
+                <h3 className="modal-card__title" style={{ margin: 0 }}>
+                  {event === '2x2' ? '2×2 打亂預覽' : '3×3 打亂預覽'}
+                </h3>
+              </div>
+              <div className="scramble-zoom-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={scrambleViewMode === '2d'}
+                  className={`pb-tab-btn ${scrambleViewMode === '2d' ? 'pb-tab-btn--active' : ''}`}
+                  onClick={() => setScrambleViewMode('2d')}
+                >
+                  2D 展開圖
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={scrambleViewMode === '3d'}
+                  className={`pb-tab-btn ${scrambleViewMode === '3d' ? 'pb-tab-btn--active' : ''}`}
+                  onClick={() => setScrambleViewMode('3d')}
+                >
+                  3D 立體旋轉
+                </button>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setScrambleModalOpen(false)}
+                aria-label="關閉"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="scramble-zoom-stage">
+              {scrambleViewMode === '2d' ? (
+                <div className="scramble-zoom-2d">
+                  <ScramblePreview scramble={scramble} event={event} />
+                </div>
+              ) : (
+                <div className="scramble-zoom-3d">
+                  <ScrambleCube3D
+                    scramble={scramble}
+                    event={event}
+                    size={260}
+                    interactive
+                    yawDeg={cube3dAngles.yaw}
+                    pitchDeg={cube3dAngles.pitch}
+                    onRotate={(yaw, pitch) => setCube3dAngles({ yaw, pitch })}
+                  />
+                  <div className="scramble-zoom-3d__controls">
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setCube3dAngles({ yaw: -34, pitch: 26 })}
+                    >
+                      前右視角 (UFR)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => setCube3dAngles({ yaw: 146, pitch: -24 })}
+                    >
+                      翻看背面 (DBL)
+                    </button>
+                  </div>
+                  <p className="scramble-zoom-hint">可用滑鼠或手指直接拖曳 360° 旋轉檢視六面</p>
+                </div>
+              )}
+            </div>
+
+            <p className="scramble-zoom-formula">{scramble}</p>
           </div>
         </div>
       )}

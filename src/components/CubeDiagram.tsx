@@ -558,3 +558,167 @@ export const ScramblePreview: React.FC<{ scramble: string; event?: '3x3' | '2x2'
 );
 
 ScramblePreview.displayName = 'ScramblePreview';
+
+interface FaceDef3D {
+  id: string;
+  offset: number;
+  normal: [number, number, number];
+  origin: [number, number, number];
+  uAxis: [number, number, number]; // col direction (left -> right)
+  vAxis: [number, number, number]; // row direction (top -> bottom)
+}
+
+const CUBE_FACES_3D: FaceDef3D[] = [
+  { id: 'U', offset: 0, normal: [0, 1, 0], origin: [-1.5, 1.5, -1.5], uAxis: [1, 0, 0], vAxis: [0, 0, 1] },
+  { id: 'R', offset: 9, normal: [1, 0, 0], origin: [1.5, 1.5, 1.5], uAxis: [0, 0, -1], vAxis: [0, -1, 0] },
+  { id: 'F', offset: 18, normal: [0, 0, 1], origin: [-1.5, 1.5, 1.5], uAxis: [1, 0, 0], vAxis: [0, -1, 0] },
+  { id: 'D', offset: 27, normal: [0, -1, 0], origin: [-1.5, -1.5, 1.5], uAxis: [1, 0, 0], vAxis: [0, 0, -1] },
+  { id: 'L', offset: 36, normal: [-1, 0, 0], origin: [-1.5, 1.5, -1.5], uAxis: [0, 0, 1], vAxis: [0, -1, 0] },
+  { id: 'B', offset: 45, normal: [0, 0, -1], origin: [1.5, 1.5, -1.5], uAxis: [-1, 0, 0], vAxis: [0, -1, 0] },
+];
+
+export const ScrambleCube3D: React.FC<{
+  scramble: string;
+  event?: '3x3' | '2x2';
+  size?: number;
+  interactive?: boolean;
+  yawDeg?: number;
+  pitchDeg?: number;
+  onRotate?: (yawDeg: number, pitchDeg: number) => void;
+}> = React.memo(
+  ({
+    scramble,
+    event = '3x3',
+    size = 160,
+    interactive = false,
+    yawDeg = -34,
+    pitchDeg = 26,
+    onRotate,
+  }) => {
+    const state = useMemo(() => applyAlgorithm(scramble), [scramble]);
+    const dragRef = React.useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
+
+    const yaw = (yawDeg * Math.PI) / 180;
+    const pitch = (pitchDeg * Math.PI) / 180;
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
+    const cosP = Math.cos(pitch);
+    const sinP = Math.sin(pitch);
+
+    const rotate = (x: number, y: number, z: number): [number, number, number] => {
+      const rx = x * cosY + z * sinY;
+      const rz1 = -x * sinY + z * cosY;
+      const ry = y * cosP - rz1 * sinP;
+      const rz = y * sinP + rz1 * cosP;
+      return [rx, ry, rz];
+    };
+
+    const viewSize = 200;
+    const cx = viewSize / 2;
+    const cy = viewSize / 2;
+    const fov = 9.5;
+    const scale = 32;
+
+    const project = (x: number, y: number, z: number): [number, number] => {
+      const [rx, ry, rz] = rotate(x, y, z);
+      const persp = fov / (fov - rz);
+      return [cx + rx * scale * persp, cy - ry * scale * persp];
+    };
+
+    const ptStr = (pts: [number, number][]) =>
+      pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+
+    const dim = event === '2x2' ? 2 : 3;
+    const step = 3 / dim;
+    const inset = 0.09;
+    const stickerIndices = event === '2x2' ? CORNER_INDICES_2X2 : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+
+    const visibleFaces = CUBE_FACES_3D.map((face) => {
+      const [, , nz] = rotate(face.normal[0], face.normal[1], face.normal[2]);
+      return { face, nz };
+    })
+      .filter((f) => f.nz > 0.02)
+      .sort((a, b) => a.nz - b.nz);
+
+    const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+      if (!interactive || !onRotate) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current = { x: e.clientX, y: e.clientY, yaw: yawDeg, pitch: pitchDeg };
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+      if (!interactive || !onRotate || !dragRef.current) return;
+      const dx = e.clientX - dragRef.current.x;
+      const dy = e.clientY - dragRef.current.y;
+      const nextYaw = dragRef.current.yaw + dx * 0.65;
+      const nextPitch = Math.max(-75, Math.min(75, dragRef.current.pitch + dy * 0.55));
+      onRotate(nextYaw, nextPitch);
+    };
+
+    const handlePointerUp = () => {
+      dragRef.current = null;
+    };
+
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${viewSize} ${viewSize}`}
+        className={interactive ? 'cube-3d-svg cube-3d-svg--interactive' : 'cube-3d-svg'}
+        aria-label={event === '2x2' ? '2×2 3D 打亂預覽' : '3×3 3D 打亂預覽'}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+      >
+        {visibleFaces.map(({ face }) => {
+          const cornerAt = (u: number, v: number): [number, number] =>
+            project(
+              face.origin[0] + face.uAxis[0] * u + face.vAxis[0] * v,
+              face.origin[1] + face.uAxis[1] * u + face.vAxis[1] * v,
+              face.origin[2] + face.uAxis[2] * u + face.vAxis[2] * v
+            );
+
+          const platePts = ptStr([
+            cornerAt(-0.04, -0.04),
+            cornerAt(3.04, -0.04),
+            cornerAt(3.04, 3.04),
+            cornerAt(-0.04, 3.04),
+          ]);
+
+          return (
+            <g key={face.id}>
+              <polygon points={platePts} fill="#18181B" stroke="#18181B" strokeWidth={2.2} strokeLinejoin="round" />
+              {stickerIndices.map((sIdx, i) => {
+                const r = Math.floor(i / dim);
+                const c = i % dim;
+                const u0 = c * step + inset;
+                const u1 = (c + 1) * step - inset;
+                const v0 = r * step + inset;
+                const v1 = (r + 1) * step - inset;
+                const color = WCA_COLORS[state[face.offset + sIdx]];
+                return (
+                  <polygon
+                    key={sIdx}
+                    points={ptStr([
+                      cornerAt(u0, v0),
+                      cornerAt(u1, v0),
+                      cornerAt(u1, v1),
+                      cornerAt(u0, v1),
+                    ])}
+                    fill={color}
+                    stroke="#111827"
+                    strokeWidth={0.9}
+                    strokeLinejoin="round"
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+);
+
+ScrambleCube3D.displayName = 'ScrambleCube3D';

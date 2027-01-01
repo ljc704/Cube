@@ -11,6 +11,7 @@ import {
   FileText,
   Flag,
   Flame,
+  Medal,
   Minus,
   Share2,
   Timer as TimerIcon,
@@ -1110,6 +1111,150 @@ const PeakSessionCard: React.FC<{ solves: SolveRecord[] }> = ({ solves }) => {
   );
 };
 
+interface TopAo5Entry {
+  id: string;
+  ao5: number;
+  createdAt: number;
+  solves: SolveRecord[];
+  label: string;
+}
+
+const TopHallOfFameCard: React.FC<{
+  isCompTab: boolean;
+  solves: SolveRecord[];
+  compRounds: CompRound[];
+  onSelectSolve: (solveId: string) => void;
+  onSelectAo5: (entry: TopAo5Entry) => void;
+}> = ({ isCompTab, solves, compRounds, onSelectSolve, onSelectAo5 }) => {
+  const top5Singles = useMemo(() => {
+    return solves
+      .map((s) => ({ solve: s, eff: getEffectiveTime(s) }))
+      .filter((x): x is { solve: SolveRecord; eff: number } => x.eff !== null)
+      .sort((a, b) => a.eff - b.eff || b.solve.createdAt - a.solve.createdAt)
+      .slice(0, 5);
+  }, [solves]);
+
+  const top5Ao5s = useMemo<TopAo5Entry[]>(() => {
+    if (isCompTab) {
+      return compRounds
+        .map((r, idx) => ({ r, roundNum: compRounds.length - idx }))
+        .filter((x) => x.r.ao5 !== null && Number.isFinite(x.r.ao5))
+        .sort((a, b) => (a.r.ao5 as number) - (b.r.ao5 as number) || b.r.completedAt - a.r.completedAt)
+        .slice(0, 5)
+        .map(({ r, roundNum }) => ({
+          id: r.id,
+          ao5: r.ao5 as number,
+          createdAt: r.completedAt,
+          solves: r.solves,
+          label: `比賽第 R${roundNum} 輪`,
+        }));
+    }
+
+    // Practice mode: greedy non-overlapping top 5 Ao5 windows
+    const candidates: Array<{ ao5: number; startIdx: number; win: SolveRecord[] }> = [];
+    for (let i = 0; i <= solves.length - 5; i++) {
+      const slice = solves.slice(i, i + 5);
+      const ao = calculateAoN(slice, 5);
+      if (ao !== null && ao !== undefined) {
+        candidates.push({ ao5: ao, startIdx: i, win: [...slice].reverse() });
+      }
+    }
+    candidates.sort((a, b) => a.ao5 - b.ao5);
+
+    const usedIds = new Set<string>();
+    const picked: TopAo5Entry[] = [];
+    for (const c of candidates) {
+      if (picked.length >= 5) break;
+      if (c.win.some((s) => usedIds.has(s.id))) continue;
+      c.win.forEach((s) => usedIds.add(s.id));
+      picked.push({
+        id: `hof-ao5-${c.win[4].id}`,
+        ao5: c.ao5,
+        createdAt: c.win[4].createdAt,
+        solves: c.win,
+        label: `自由練習 Top ${picked.length + 1} Ao5`,
+      });
+    }
+    return picked;
+  }, [compRounds, isCompTab, solves]);
+
+  if (top5Singles.length === 0) return null;
+
+  const fmtDate = (ts: number) =>
+    new Date(ts).toLocaleString('zh-TW', {
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+  return (
+    <div className="panel-card">
+      <div className="panel-card__header">
+        <h2 className="panel-card__title comp-title-inline">
+          <Medal size={16} /> 歷史 Top 5 榮譽殿堂
+        </h2>
+        <span className="panel-card__meta">全部累計 · 點擊可檢視詳情</span>
+      </div>
+
+      <div className="hof-grid">
+        <div className="hof-col">
+          <h3 className="hof-col__title">最速單次 Top 5</h3>
+          <div className="hof-list">
+            {top5Singles.map(({ solve, eff }, idx) => (
+              <button
+                key={solve.id}
+                type="button"
+                className="hof-row"
+                onClick={() => onSelectSolve(solve.id)}
+                title="點擊檢視打亂展開圖與解法詳情"
+              >
+                <span className={`hof-rank hof-rank--${idx + 1}`}>#{idx + 1}</span>
+                <strong className="hof-row__time">{formatTime(eff)}</strong>
+                {solve.penalty === '+2' && <span className="hof-row__tag">+2</span>}
+                <span className="hof-row__sub">{solve.scramble}</span>
+                <span className="hof-row__date">{fmtDate(solve.createdAt)}</span>
+                <ChevronRight size={13} className="kpi-card__arrow" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="hof-col">
+          <h3 className="hof-col__title">最速 Ao5 Top 5</h3>
+          {top5Ao5s.length === 0 ? (
+            <p className="pb-timeline-empty">
+              {isCompTab
+                ? '完成至少 1 輪 5 轉比賽後，會在此排行歷史最速 Ao5。'
+                : '完成至少 5 轉有效復原後，會在此排行不重疊的歷史最速 Ao5。'}
+            </p>
+          ) : (
+            <div className="hof-list">
+              {top5Ao5s.map((entry, idx) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="hof-row"
+                  onClick={() => onSelectAo5(entry)}
+                  title="點擊檢視此組 Ao5 的 5 轉明細"
+                >
+                  <span className={`hof-rank hof-rank--${idx + 1}`}>#{idx + 1}</span>
+                  <strong className="hof-row__time">{formatTime(entry.ao5)}</strong>
+                  <span className="hof-row__sub">
+                    {entry.solves.map((s) => formatSolveDisplay(s)).join(' · ')}
+                  </span>
+                  <span className="hof-row__date">{fmtDate(entry.createdAt)}</span>
+                  <ChevronRight size={13} className="kpi-card__arrow" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 function toLocalDateKey(ts: number): string {
   const d = new Date(ts);
   const y = d.getFullYear();
@@ -1827,6 +1972,28 @@ export const StatsView: React.FC<StatsViewProps> = ({
         {/* Time-of-day & Warm-up Curve Analysis */}
         <PeakSessionCard solves={activeSolves} />
       </div>
+
+      {/* All-Time Top 5 Hall of Fame */}
+      <TopHallOfFameCard
+        isCompTab={isCompTab}
+        solves={activeSolves}
+        compRounds={eventCompRounds}
+        onSelectSolve={(id) => setSelectedSolveId(id)}
+        onSelectAo5={(entry) =>
+          setAvgDetailSpec({
+            title: entry.label,
+            subtitle: new Date(entry.createdAt).toLocaleString('zh-TW', {
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            solveIds: entry.solves.map((s) => s.id),
+            fallbackSolves: entry.solves,
+            isCompetition: isCompTab,
+          })
+        }
+      />
 
       {/* History list (compact top 5 by default) */}
       <div className="panel-card">

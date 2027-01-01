@@ -70,10 +70,12 @@ export type TimerStripMetricKey =
 export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
+  judgeVoice?: boolean;
   soundEffects?: boolean;
   hideTimeWhileRunning: boolean;
   theme: ThemeName;
   showScramblePreview: boolean;
   activeEvent?: PuzzleEvent;
   timerStripMetrics?: TimerStripMetricKey[];
+  holdDelayMs?: 0 | 300 | 550;
 }

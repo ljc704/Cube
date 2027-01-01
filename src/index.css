@@ -428,20 +428,52 @@ button {
 .scramble-text {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: clamp(0.98rem, 1.8vw, 1.22rem);
+  font-size: clamp(0.96rem, 1.7vw, 1.2rem);
   font-weight: 500;
-  line-height: 1.55;
-  letter-spacing: 0.015em;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
   text-align: center;
   color: var(--text-primary);
-  word-spacing: 0.14em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px 5px;
 }
 
 @media (min-width: 860px) {
   .scramble-text {
+    flex-wrap: nowrap;
     white-space: nowrap;
-    font-size: clamp(1.04rem, 1.2vw, 1.24rem);
+    gap: 2px 4px;
+    font-size: clamp(0.98rem, 1.16vw, 1.22rem);
   }
+}
+
+.scramble-move {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease, transform 120ms ease;
+}
+
+.scramble-move:hover {
+  background: var(--bg-subtle);
+}
+
+.scramble-move--done {
+  opacity: 0.3;
+}
+
+.scramble-move--active {
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-weight: 700;
+  transform: scale(1.06);
 }
 
 .scramble-preview-wrap {
@@ -4760,4 +4792,384 @@ button.comp-history-row {
     grid-template-columns: 98px 1fr 108px;
     gap: 8px;
   }
+}
+
+/* =====================================================================
+   Stackmat Dual LED Indicator, Judge Badge & Hot Streak Pill
+   ===================================================================== */
+.stackmat-leds {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.stackmat-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.stackmat-led-bar {
+  width: 26px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+}
+
+.stackmat-leds--holding .stackmat-led {
+  background: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.85);
+}
+
+.stackmat-leds--ready .stackmat-led {
+  background: #22c55e;
+  box-shadow: 0 0 11px rgba(34, 197, 94, 0.9);
+}
+
+.stackmat-leds--running .stackmat-led {
+  background: var(--green);
+  opacity: 0.7;
+}
+
+.stackmat-leds--inspecting .stackmat-led {
+  background: var(--amber);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--amber) 65%, transparent);
+}
+
+.judge-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.timer-sub-pills {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.timer-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* =====================================================================
+   Settings Menu Hold Delay Selector
+   ===================================================================== */
+.settings-menu-hold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 6px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-menu-hold__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.settings-hold-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.settings-hold-btn {
+  padding: 3px 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-hold-btn--active {
+  background: var(--accent-primary);
+  color: var(--accent-primary-fg);
+}
+
+/* =====================================================================
+   2D / 3D Scramble Preview Card & Interactive Zoom Modal
+   ===================================================================== */
+.scramble-side-card__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scramble-dim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.scramble-dim-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.scramble-dim-btn--active {
+  background: var(--accent-primary);
+  color: var(--accent-primary-fg);
+  border-color: var(--accent-primary);
+}
+
+.scramble-preview-trigger {
+  border: none;
+  background: transparent;
+  padding: 2px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.scramble-preview-trigger:hover {
+  transform: scale(1.03);
+}
+
+.cube-3d-svg {
+  display: block;
+  user-select: none;
+}
+
+.cube-3d-svg--interactive {
+  cursor: grab;
+  touch-action: none;
+}
+
+.cube-3d-svg--interactive:active {
+  cursor: grabbing;
+}
+
+.scramble-zoom-modal {
+  max-width: 520px;
+}
+
+.scramble-zoom-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.scramble-zoom-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 270px;
+  padding: 16px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.scramble-zoom-2d svg {
+  width: min(360px, 76vw);
+  height: auto;
+  display: block;
+}
+
+.scramble-zoom-3d {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.scramble-zoom-3d__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.scramble-zoom-3d__controls .btn-secondary {
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
+.scramble-zoom-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.scramble-zoom-formula {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  text-align: center;
+  color: var(--text-primary);
+  word-spacing: 0.16em;
+}
+
+/* =====================================================================
+   All-Time Top 5 Hall of Fame (StatsView)
+   ===================================================================== */
+.hof-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 780px) {
+  .hof-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hof-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hof-col__title {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.hof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hof-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.hof-row:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.hof-rank {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  min-width: 26px;
+  text-align: center;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.hof-rank--1 {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.hof-rank--2 {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.hof-rank--3 {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.hof-row__time {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  min-width: 50px;
+  flex-shrink: 0;
+}
+
+.hof-row__tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.hof-row__sub {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hof-row__date {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
