@@ -88,7 +88,6 @@ export function App() {
   const [ghSyncing, setGhSyncing] = useState(false);
   const [cloudToast, setCloudToast] = useState<string | null>(null);
   const [timerActive, setTimerActive] = useState(false);
-  const [kioskLocked, setKioskLocked] = useState(false);
   const [pwaUpdateAvailable, setPwaUpdateAvailable] = useState(false);
   const [pwaBannerDismissed, setPwaBannerDismissed] = useState(false);
   const [themeMenuOpen, setThemeMenuOpen] = useState(false);
@@ -119,12 +118,6 @@ export function App() {
       if (hasUpdate) setPwaBannerDismissed(false);
     });
   }, []);
-
-  useEffect(() => {
-    if (activeTab !== 'timer' && kioskLocked) {
-      setKioskLocked(false);
-    }
-  }, [activeTab, kioskLocked]);
 
   // Sync initial history entry and listen to browser/mobile Back & Forward
   useEffect(() => {
@@ -522,10 +515,8 @@ export function App() {
     [applyPayload]
   );
 
-  const isKioskActive = kioskLocked && activeTab === 'timer';
-
   return (
-    <div className={`app-shell ${isKioskActive ? 'app-shell--kiosk' : ''}`}>
+    <div className="app-shell">
       <header className={`topbar ${timerActive && activeTab === 'timer' ? 'topbar--dimmed' : ''}`}>
         <div className="topbar__inner">
           <div className="brand">
@@ -653,8 +644,6 @@ export function App() {
             }
             settings={settings}
             cfopLearned={learnedCount}
-            kioskLocked={kioskLocked}
-            onToggleKiosk={() => setKioskLocked((prev) => !prev)}
             onUpdateSettings={handleUpdateSettings}
             onAddSolve={handleAddSolve}
             onAddCompRound={handleAddCompRound}

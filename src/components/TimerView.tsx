@@ -8,7 +8,6 @@ import {
   Copy,
   Eye,
   EyeOff,
-  Lock,
   RefreshCw,
   RotateCcw,
   Settings,
@@ -16,7 +15,6 @@ import {
   Timer as TimerIcon,
   Trash2,
   Trophy,
-  Unlock,
   Volume2,
   VolumeX,
   X,
@@ -79,8 +77,6 @@ interface TimerViewProps {
   onUpdateCompSolveIds: React.Dispatch<React.SetStateAction<string[]>>;
   settings: AppSettings;
   cfopLearned: number;
-  kioskLocked: boolean;
-  onToggleKiosk: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onAddSolve: (solve: SolveRecord) => void;
   onAddCompRound: (round: CompRound) => void;
@@ -178,8 +174,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   onUpdateCompSolveIds: setCompSolveIds,
   settings,
   cfopLearned,
-  kioskLocked,
-  onToggleKiosk,
   onUpdateSettings,
   onAddSolve,
   onAddCompRound,
@@ -203,7 +197,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [selectedCompSlot, setSelectedCompSlot] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const deleteModalOpen = Boolean(deleteTarget);
-  const [unlockHolding, setUnlockHolding] = useState(false);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [editingStripIdx, setEditingStripIdx] = useState<number | null>(null);
 
@@ -211,7 +204,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const timerPadRef = useRef<HTMLDivElement | null>(null);
   const settingsMenuRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLDivElement | null>(null);
-  const unlockTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!settingsMenuOpen && editingStripIdx === null) return;
@@ -252,40 +244,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const compModalOpenedAtRef = useRef<number>(0);
   const compCompleteAtRef = useRef<number>(0);
 
-  const cancelUnlockHold = useCallback(() => {
-    if (unlockTimeoutRef.current !== null) {
-      window.clearTimeout(unlockTimeoutRef.current);
-      unlockTimeoutRef.current = null;
-    }
-    setUnlockHolding(false);
-  }, []);
-
-  const startUnlockHold = useCallback(
-    (e: React.PointerEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelUnlockHold();
-      setUnlockHolding(true);
-      unlockTimeoutRef.current = window.setTimeout(() => {
-        unlockTimeoutRef.current = null;
-        setUnlockHolding(false);
-        onToggleKiosk();
-      }, 650);
-    },
-    [cancelUnlockHold, onToggleKiosk]
-  );
-
+  // Keep screen awake while inspecting/running
   useEffect(() => {
-    return () => {
-      if (unlockTimeoutRef.current !== null) {
-        window.clearTimeout(unlockTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Keep screen awake when Kiosk mode is enabled or while inspecting/running
-  useEffect(() => {
-    const shouldWake = kioskLocked || phase === 'running' || phase === 'inspecting';
+    const shouldWake = phase === 'running' || phase === 'inspecting';
     if (!shouldWake || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
 
     let lock: WakeLockSentinel | null = null;
@@ -315,7 +276,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         lock.release().catch(() => {});
       }
     };
-  }, [kioskLocked, phase]);
+  }, [phase]);
 
   // Suppress mobile/tablet long-press context menu (Back/Reload/Share) & text selection on timer pad
   useEffect(() => {
@@ -1095,36 +1056,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
   })();
 
   return (
-    <section
-      className={`timer-view ${isZenFullscreen ? 'timer-view--focus' : ''} ${
-        kioskLocked ? 'timer-view--kiosk' : ''
-      }`}
-    >
-      {/* Floating hold-to-unlock pill in Kiosk Focus Lock mode */}
-      {kioskLocked && !isZenFullscreen && (
-        <div className="kiosk-bar">
-          <span className="kiosk-bar__badge">
-            <Lock size={13} />
-            <span>賽場防誤觸鎖定中</span>
-          </span>
-          <button
-            id="btn-kiosk-unlock"
-            type="button"
-            className={`kiosk-unlock-pill ${unlockHolding ? 'kiosk-unlock-pill--holding' : ''}`}
-            onPointerDown={startUnlockHold}
-            onPointerUp={cancelUnlockHold}
-            onPointerLeave={cancelUnlockHold}
-            onPointerCancel={cancelUnlockHold}
-            onContextMenu={(e) => e.preventDefault()}
-            title="按住 0.65 秒解鎖專注模式"
-          >
-            <span className="kiosk-unlock-pill__fill" aria-hidden="true" />
-            <Unlock size={13} />
-            <span>{unlockHolding ? '保持按住解鎖...' : '長按解鎖'}</span>
-          </button>
-        </div>
-      )}
-
+    <section className={`timer-view ${isZenFullscreen ? 'timer-view--focus' : ''}`}>
       {/* Mode & Event Switcher */}
       <div className="mode-bar">
         <div className="mode-bar__left">
@@ -1488,22 +1420,6 @@ export const TimerView: React.FC<TimerViewProps> = ({
                     <span className="settings-menu-row__label">顯示打亂展開圖</span>
                     <span className="settings-switch" aria-hidden="true" />
                   </button>
-
-                  <button
-                    id="btn-toggle-kiosk"
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={kioskLocked}
-                    className={`settings-menu-row ${kioskLocked ? 'settings-menu-row--on' : ''}`}
-                    onClick={() => {
-                      onToggleKiosk();
-                      setSettingsMenuOpen(false);
-                    }}
-                  >
-                    <Lock size={15} />
-                    <span className="settings-menu-row__label">賽場防誤觸專注鎖</span>
-                    <span className="settings-switch" aria-hidden="true" />
-                  </button>
                 </div>
               )}
             </div>
@@ -1537,7 +1453,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
       {/* Main interactive timer pad + symmetric left & right desktop side stacks */}
       <div className="timer-stage">
-        {!isZenFullscreen && !kioskLocked && (
+        {!isZenFullscreen && (
           <div className="left-side-stack">
             <aside className="side-stat-card" aria-label="今日統計">
               <div className="recent-side-card__head">
@@ -1687,86 +1603,84 @@ export const TimerView: React.FC<TimerViewProps> = ({
               </aside>
             )}
 
-            {!kioskLocked && (
-              <aside className="side-info-card" aria-label="即時進度資訊">
-                {mode === 'competition' ? (
-                  <>
-                    <div className="recent-side-card__head">
-                      <span className="recent-side-card__title">
-                        <Trophy size={13} />
-                        <span>最近比賽</span>
-                      </span>
-                      <span className="recent-side-card__count">{eventCompRounds.length} 輪</span>
+            <aside className="side-info-card" aria-label="即時進度資訊">
+              {mode === 'competition' ? (
+                <>
+                  <div className="recent-side-card__head">
+                    <span className="recent-side-card__title">
+                      <Trophy size={13} />
+                      <span>最近比賽</span>
+                    </span>
+                    <span className="recent-side-card__count">{eventCompRounds.length} 輪</span>
+                  </div>
+                  {eventCompRounds.length === 0 ? (
+                    <p className="side-info-card__empty">完成 5 轉比賽後顯示近 3 輪 Ao5</p>
+                  ) : (
+                    <div className="side-round-list">
+                      {eventCompRounds.slice(0, 3).map((r, idx) => {
+                        const rNum = eventCompRounds.length - idx;
+                        const isBestAo5 =
+                          r.ao5 !== null &&
+                          sideMetrics.bestCompAo5 !== null &&
+                          r.ao5 === sideMetrics.bestCompAo5;
+                        return (
+                          <div key={r.id} className="side-round-row">
+                            <span className="side-round-row__num">R{rNum}</span>
+                            <strong className="side-round-row__ao5">
+                              {formatTime(r.ao5)}
+                            </strong>
+                            {isBestAo5 && <span className="recent-side-row__pb">PB</span>}
+                            <span className="side-round-row__sb">
+                              SB {formatTime(r.sb)}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
-                    {eventCompRounds.length === 0 ? (
-                      <p className="side-info-card__empty">完成 5 轉比賽後顯示近 3 輪 Ao5</p>
-                    ) : (
-                      <div className="side-round-list">
-                        {eventCompRounds.slice(0, 3).map((r, idx) => {
-                          const rNum = eventCompRounds.length - idx;
-                          const isBestAo5 =
-                            r.ao5 !== null &&
-                            sideMetrics.bestCompAo5 !== null &&
-                            r.ao5 === sideMetrics.bestCompAo5;
-                          return (
-                            <div key={r.id} className="side-round-row">
-                              <span className="side-round-row__num">R{rNum}</span>
-                              <strong className="side-round-row__ao5">
-                                {formatTime(r.ao5)}
-                              </strong>
-                              {isBestAo5 && <span className="recent-side-row__pb">PB</span>}
-                              <span className="side-round-row__sb">
-                                SB {formatTime(r.sb)}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="recent-side-card__head">
-                      <span className="recent-side-card__title">
-                        <TimerIcon size={13} />
-                        <span>近期節奏</span>
-                      </span>
-                      <span className="recent-side-card__count">近 5 轉</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="recent-side-card__head">
+                    <span className="recent-side-card__title">
+                      <TimerIcon size={13} />
+                      <span>近期節奏</span>
+                    </span>
+                    <span className="recent-side-card__count">近 5 轉</span>
+                  </div>
+                  <div className="side-mini-grid side-mini-grid--bare">
+                    <div className="side-mini-cell">
+                      <span className="side-mini-cell__label">目前 Ao5</span>
+                      <strong className="side-mini-cell__val">
+                        {stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
+                      </strong>
                     </div>
-                    <div className="side-mini-grid side-mini-grid--bare">
-                      <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">目前 Ao5</span>
-                        <strong className="side-mini-cell__val">
-                          {stats.currentAo5 === undefined ? '—' : formatTime(stats.currentAo5)}
-                        </strong>
-                      </div>
-                      <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">目前 Ao12</span>
-                        <strong className="side-mini-cell__val">
-                          {stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
-                        </strong>
-                      </div>
-                      <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">近 5 最快</span>
-                        <strong className="side-mini-cell__val">
-                          {sideMetrics.recent5Best !== null
-                            ? formatTime(sideMetrics.recent5Best)
-                            : '—'}
-                        </strong>
-                      </div>
-                      <div className="side-mini-cell">
-                        <span className="side-mini-cell__label">穩定度 σ</span>
-                        <strong className="side-mini-cell__val">
-                          {sideMetrics.stdDevMs !== null
-                            ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}`
-                            : '—'}
-                        </strong>
-                      </div>
+                    <div className="side-mini-cell">
+                      <span className="side-mini-cell__label">目前 Ao12</span>
+                      <strong className="side-mini-cell__val">
+                        {stats.currentAo12 === undefined ? '—' : formatTime(stats.currentAo12)}
+                      </strong>
                     </div>
-                  </>
-                )}
-              </aside>
-            )}
+                    <div className="side-mini-cell">
+                      <span className="side-mini-cell__label">近 5 最快</span>
+                      <strong className="side-mini-cell__val">
+                        {sideMetrics.recent5Best !== null
+                          ? formatTime(sideMetrics.recent5Best)
+                          : '—'}
+                      </strong>
+                    </div>
+                    <div className="side-mini-cell">
+                      <span className="side-mini-cell__label">穩定度 σ</span>
+                      <strong className="side-mini-cell__val">
+                        {sideMetrics.stdDevMs !== null
+                          ? `±${(sideMetrics.stdDevMs / 1000).toFixed(2)}`
+                          : '—'}
+                      </strong>
+                    </div>
+                  </div>
+                </>
+              )}
+            </aside>
           </div>
         )}
       </div>
