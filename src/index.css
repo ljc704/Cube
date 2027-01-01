@@ -5541,16 +5541,21 @@ button.comp-history-row {
   color: var(--accent);
 }
 
-/* Stable layout: avoid vertical jumps between rounds */
+/* Stable layout: avoid jumps between rounds while keeping generous spacing */
 .comp-summary {
   flex-wrap: nowrap;
   min-height: 64px;
+  gap: 24px;
 }
 .comp-summary .comp-metric {
   min-width: 0;
 }
+.comp-summary .comp-metric__sub {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.85rem;
+}
 .comp-summary #btn-new-comp-round {
-  margin-left: auto;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -5563,5 +5568,9 @@ button.comp-history-row {
 }
 
 @media (max-width: 560px) {
-  .comp-summary { flex-wrap: wrap; min-height: 0; }
+  .comp-summary {
+    flex-wrap: wrap;
+    min-height: 0;
+    gap: 16px;
+  }
 }
