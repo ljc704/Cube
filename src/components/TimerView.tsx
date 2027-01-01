@@ -5,10 +5,13 @@ import {
   Copy,
   Eye,
   EyeOff,
+  History,
   Lock,
   RefreshCw,
   RotateCcw,
   Share2,
+  Swords,
+  Target,
   Timer as TimerIcon,
   Trash2,
   Trophy,
@@ -17,7 +20,14 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AppSettings, CompRound, Penalty, PuzzleEvent, SolveRecord } from '../types/cube';
+import type {
+  AppSettings,
+  CompRound,
+  GhostMode,
+  Penalty,
+  PuzzleEvent,
+  SolveRecord,
+} from '../types/cube';
 import { announceInspection, unlockInspectionAudio } from '../utils/inspectionAudio';
 import { drawNextWcaScramble } from '../utils/scramblePool';
 import { generateCompShareCard } from '../utils/shareCard';
@@ -169,6 +179,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<SolveRecord | null>(null);
   const deleteModalOpen = Boolean(deleteTarget);
   const [unlockHolding, setUnlockHolding] = useState(false);
+  const [ghostPanelOpen, setGhostPanelOpen] = useState(false);
+  const [ghostInput, setGhostInput] = useState('');
+  const [expandedRecentId, setExpandedRecentId] = useState<string | null>(null);
 
   const phaseRef = useRef<TimerPhase>('idle');
   const timerPadRef = useRef<HTMLDivElement | null>(null);
@@ -385,6 +398,170 @@ export const TimerView: React.FC<TimerViewProps> = ({
     if (mode !== 'competition' || compSolves.length !== 4) return null;
     return computeAo5PbTarget(compSolves, compPbStatus.prevBestAo5);
   }, [compPbStatus.prevBestAo5, compSolves, mode]);
+
+  const ghostMode: GhostMode = settings.ghostMode ?? 'off';
+  const customGhostMs =
+    event === '2x2' ? (settings.ghostTargetMs2x2 ?? 5000) : (settings.ghostTargetMs ?? 15000);
+  const ghostPresets = useMemo(
+    () => (event === '2x2' ? [10000, 7000, 5000, 4000, 3000] : [30000, 20000, 15000, 12000, 10000]),
+    [event]
+  );
+
+  const ghostTargetMs = useMemo<number | null>(() => {
+    if (ghostMode === 'off') return null;
+    if (ghostMode === 'pb') return compPbStatus.prevBestAo5;
+    return customGhostMs > 0 ? customGhostMs : null;
+  }, [compPbStatus.prevBestAo5, customGhostMs, ghostMode]);
+
+  const ghostLabel = useMemo(() => {
+    if (ghostMode === 'off') return '模擬對手';
+    if (ghostMode === 'pb') {
+      return ghostTargetMs !== null ? `PB ${formatTime(ghostTargetMs)}` : '歷史最佳';
+    }
+    const sec = customGhostMs / 1000;
+    return `Sub-${Number.isInteger(sec) ? sec : sec.toFixed(2)}`;
+  }, [customGhostMs, ghostMode, ghostTargetMs]);
+
+  const ghostStatus = useMemo<{
+    tone: 'ahead' | 'behind' | 'neutral';
+    text: string;
+    short: string;
+  } | null>(() => {
+    if (mode !== 'competition' || ghostMode === 'off') return null;
+    if (ghostTargetMs === null) {
+      return {
+        tone: 'neutral',
+        text: '完成第一輪 5 轉比賽後，將自動以歷史最佳 Ao5 作為對手',
+        short: '等待建立 PB',
+      };
+    }
+
+    const targetStr = formatTime(ghostTargetMs);
+    if (compSolves.length === 0) {
+      return {
+        tone: 'neutral',
+        text: `對手目標 Ao5：${targetStr} · 開始第 1 轉對決`,
+        short: `目標 ${targetStr}`,
+      };
+    }
+
+    if (compSolves.length <= 3) {
+      const valid = compSolves
+        .map((s) => getEffectiveTime(s))
+        .filter((t): t is number => t !== null);
+      const dnfCount = compSolves.length - valid.length;
+      if (dnfCount >= 2) {
+        return {
+          tone: 'behind',
+          text: `已有 ${dnfCount} 次 DNF，本輪 Ao5 已無法完賽`,
+          short: 'DNF 落敗',
+        };
+      }
+      if (valid.length === 0) {
+        return {
+          tone: 'behind',
+          text: `已有 1 次 DNF，剩餘轉數須全數完賽（目標 ${targetStr}）`,
+          short: '需全數完賽',
+        };
+      }
+      const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+      const diff = mean - ghostTargetMs;
+      const absSec = (Math.abs(diff) / 1000).toFixed(2);
+      if (diff < -50) {
+        return {
+          tone: 'ahead',
+          text: `目前均速 ${formatTime(mean)} · 領先對手 -${absSec}s（目標 ${targetStr}）`,
+          short: `領先 -${absSec}s`,
+        };
+      }
+      if (diff > 50) {
+        return {
+          tone: 'behind',
+          text: `目前均速 ${formatTime(mean)} · 落後對手 +${absSec}s（目標 ${targetStr}）`,
+          short: `落後 +${absSec}s`,
+        };
+      }
+      return {
+        tone: 'neutral',
+        text: `目前均速 ${formatTime(mean)} · 與對手持平（目標 ${targetStr}）`,
+        short: '與對手持平',
+      };
+    }
+
+    if (compSolves.length === 4) {
+      const req = computeAo5PbTarget(compSolves, ghostTargetMs);
+      if (req?.kind === 'guaranteed') {
+        return {
+          tone: 'ahead',
+          text: `本輪已鎖定擊敗對手！（目標 ${targetStr}）`,
+          short: '已鎖定勝出',
+        };
+      }
+      if (req?.kind === 'needed') {
+        return {
+          tone: 'neutral',
+          text: `第 5 轉 < ${formatTime(req.neededMs)} 即可擊敗對手（目標 ${targetStr}）`,
+          short: `需 < ${formatTime(req.neededMs)}`,
+        };
+      }
+      return {
+        tone: 'behind',
+        text: `本輪已無法超越對手（目標 ${targetStr}）`,
+        short: '無法超越',
+      };
+    }
+
+    // 5 solves complete
+    const finalAo5 = compMetrics.ao5;
+    if (finalAo5 === null || finalAo5 === undefined) {
+      return {
+        tone: 'behind',
+        text: `本輪 Ao5 DNF · 未能擊敗對手（目標 ${targetStr}）`,
+        short: 'DNF 落敗',
+      };
+    }
+    const diff = finalAo5 - ghostTargetMs;
+    const absSec = (Math.abs(diff) / 1000).toFixed(2);
+    if (diff < 0) {
+      return {
+        tone: 'ahead',
+        text: `對決勝利！快對手 -${absSec}s（目標 ${targetStr}）`,
+        short: `勝出 -${absSec}s`,
+      };
+    }
+    if (diff === 0) {
+      return {
+        tone: 'neutral',
+        text: `與對手完全平手！（${targetStr}）`,
+        short: '平手',
+      };
+    }
+    return {
+      tone: 'behind',
+      text: `惜敗對手 +${absSec}s（目標 ${targetStr}）`,
+      short: `惜敗 +${absSec}s`,
+    };
+  }, [compMetrics.ao5, compSolves, ghostMode, ghostTargetMs, mode]);
+
+  const setCustomGhostTarget = useCallback(
+    (ms: number) => {
+      if (!Number.isFinite(ms) || ms < 500 || ms > 600000) return;
+      onUpdateSettings(
+        event === '2x2'
+          ? { ghostMode: 'custom', ghostTargetMs2x2: Math.round(ms) }
+          : { ghostMode: 'custom', ghostTargetMs: Math.round(ms) }
+      );
+    },
+    [event, onUpdateSettings]
+  );
+
+  const handleApplyGhostInput = () => {
+    const parsed = Number.parseFloat(ghostInput.trim());
+    if (!Number.isFinite(parsed) || parsed < 0.5 || parsed > 600) return;
+    setCustomGhostTarget(Math.round(parsed * 1000));
+    setGhostInput('');
+    setGhostPanelOpen(false);
+  };
 
   // Save completed 5-solve competition round & open summary modal automatically
   useEffect(() => {
@@ -865,6 +1042,16 @@ export const TimerView: React.FC<TimerViewProps> = ({
 
         {mode === 'competition' && (
           <div className="comp-bar-right">
+            <button
+              id="btn-toggle-ghost"
+              type="button"
+              className={`icon-chip ${ghostMode !== 'off' ? 'icon-chip--active' : ''}`}
+              onClick={() => setGhostPanelOpen((prev) => !prev)}
+              title="設定模擬對手或目標 Ao5 進行對決"
+            >
+              <Swords size={13} />
+              <span>{ghostMode !== 'off' ? `對決 ${ghostLabel}` : '模擬對手'}</span>
+            </button>
             <span className="comp-progress-tag">
               {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · 15s 觀察`}
             </span>
@@ -885,6 +1072,102 @@ export const TimerView: React.FC<TimerViewProps> = ({
       {/* Competition Round Panel */}
       {mode === 'competition' && (
         <div className="comp-panel">
+          {ghostPanelOpen && (
+            <div className="ghost-config-bar" role="region" aria-label="模擬對手設定">
+              <div className="ghost-config-bar__row">
+                <span className="ghost-config-bar__title">
+                  <Target size={14} /> 目標對決模式
+                </span>
+                <div className="ghost-mode-pills">
+                  <button
+                    type="button"
+                    className={`ghost-pill ${ghostMode === 'off' ? 'ghost-pill--active' : ''}`}
+                    onClick={() => {
+                      onUpdateSettings({ ghostMode: 'off' });
+                      setGhostPanelOpen(false);
+                    }}
+                  >
+                    關閉
+                  </button>
+                  <button
+                    type="button"
+                    className={`ghost-pill ${ghostMode === 'pb' ? 'ghost-pill--active' : ''}`}
+                    onClick={() => onUpdateSettings({ ghostMode: 'pb' })}
+                  >
+                    歷史最佳輪
+                    {compPbStatus.prevBestAo5 !== null
+                      ? ` (${formatTime(compPbStatus.prevBestAo5)})`
+                      : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className={`ghost-pill ${ghostMode === 'custom' ? 'ghost-pill--active' : ''}`}
+                    onClick={() => onUpdateSettings({ ghostMode: 'custom' })}
+                  >
+                    自訂目標
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn ghost-config-bar__close"
+                  onClick={() => setGhostPanelOpen(false)}
+                  aria-label="收合對決設定"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {ghostMode === 'custom' && (
+                <div className="ghost-config-bar__presets">
+                  {ghostPresets.map((ms) => (
+                    <button
+                      key={ms}
+                      type="button"
+                      className={`ghost-preset-btn ${
+                        customGhostMs === ms ? 'ghost-preset-btn--active' : ''
+                      }`}
+                      onClick={() => setCustomGhostTarget(ms)}
+                    >
+                      Sub-{ms / 1000}
+                    </button>
+                  ))}
+                  <div className="ghost-custom-input">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.5"
+                      max="600"
+                      value={ghostInput}
+                      onChange={(e) => setGhostInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleApplyGhostInput();
+                        }
+                      }}
+                      placeholder={`自訂秒數 (目前 ${(customGhostMs / 1000).toFixed(2)})`}
+                      aria-label="自訂目標秒數"
+                    />
+                    <button
+                      type="button"
+                      className="ghost-preset-btn ghost-preset-btn--apply"
+                      onClick={handleApplyGhostInput}
+                    >
+                      套用
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {ghostStatus && (
+            <div className={`ghost-status-bar ghost-status-bar--${ghostStatus.tone}`}>
+              <Swords size={14} />
+              <span>{ghostStatus.text}</span>
+            </div>
+          )}
+
           <div className="comp-slots">
             {[0, 1, 2, 3, 4].map((slotIdx) => {
               const sv = compSolves[slotIdx];
@@ -893,6 +1176,9 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 compComplete && (slotIdx === compMetrics.bestIdx || slotIdx === compMetrics.worstIdx);
               const isSelected = Boolean(sv) && selectedCompSlot === slotIdx;
               const valStr = sv ? formatSolveDisplay(sv) : '—';
+              const effMs = sv ? getEffectiveTime(sv) : null;
+              const ghostDeltaMs =
+                ghostTargetMs !== null && effMs !== null ? effMs - ghostTargetMs : null;
               return (
                 <button
                   key={slotIdx}
@@ -920,6 +1206,20 @@ export const TimerView: React.FC<TimerViewProps> = ({
                   >
                     {isTrimmed && sv ? `(${valStr})` : valStr}
                   </strong>
+                  {ghostDeltaMs !== null && (
+                    <span
+                      className={`comp-slot__delta ${
+                        ghostDeltaMs < 0
+                          ? 'comp-slot__delta--ahead'
+                          : ghostDeltaMs > 0
+                            ? 'comp-slot__delta--behind'
+                            : ''
+                      }`}
+                    >
+                      {ghostDeltaMs <= 0 ? '-' : '+'}
+                      {(Math.abs(ghostDeltaMs) / 1000).toFixed(2)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -1150,8 +1450,99 @@ export const TimerView: React.FC<TimerViewProps> = ({
         </p>
       </div>
 
-      {/* Main interactive timer pad + side 2D scramble net in desktop whitespace */}
+      {/* Main interactive timer pad + symmetric side cards in desktop whitespace */}
       <div className="timer-stage">
+        {!isZenFullscreen && !kioskLocked && (
+          <aside className="recent-side-card" aria-label="本場最近復原紀錄">
+            <div className="recent-side-card__head">
+              <span className="recent-side-card__title">
+                <History size={13} />
+                <span>最近紀錄</span>
+              </span>
+              <span className="recent-side-card__count">
+                {mode === 'competition' ? '比賽' : '練習'} · {modeSolves.length}
+              </span>
+            </div>
+
+            {modeSolves.length === 0 ? (
+              <p className="recent-side-card__empty">完成第一轉後會即時顯示於此</p>
+            ) : (
+              <div className="recent-side-list">
+                {modeSolves.slice(0, 8).map((sv, idx) => {
+                  const solveNum = modeSolves.length - idx;
+                  const eff = getEffectiveTime(sv);
+                  const isPb =
+                    eff !== null && stats.bestSingle !== null && eff === stats.bestSingle;
+                  const isExpanded = expandedRecentId === sv.id;
+                  return (
+                    <div
+                      key={sv.id}
+                      className={`recent-side-item ${isExpanded ? 'recent-side-item--open' : ''}`}
+                    >
+                      <button
+                        type="button"
+                        className="recent-side-row"
+                        onClick={() =>
+                          setExpandedRecentId((prev) => (prev === sv.id ? null : sv.id))
+                        }
+                        title="點擊展開快速修改 +2 / DNF / 刪除"
+                      >
+                        <span className="recent-side-row__idx">#{solveNum}</span>
+                        <strong
+                          className={`recent-side-row__time ${
+                            sv.penalty === 'DNF'
+                              ? 'solve-row__time--dnf'
+                              : sv.penalty === '+2'
+                                ? 'solve-row__time--warn'
+                                : ''
+                          }`}
+                        >
+                          {formatSolveDisplay(sv)}
+                        </strong>
+                        {isPb && <span className="recent-side-row__pb">PB</span>}
+                      </button>
+                      {isExpanded && (
+                        <div className="recent-side-actions">
+                          <button
+                            type="button"
+                            className={`recent-mini-btn ${
+                              sv.penalty === '+2' ? 'recent-mini-btn--warn' : ''
+                            }`}
+                            onClick={() =>
+                              onTogglePenalty(sv.id, sv.penalty === '+2' ? 'none' : '+2')
+                            }
+                          >
+                            +2
+                          </button>
+                          <button
+                            type="button"
+                            className={`recent-mini-btn ${
+                              sv.penalty === 'DNF' ? 'recent-mini-btn--danger' : ''
+                            }`}
+                            onClick={() =>
+                              onTogglePenalty(sv.id, sv.penalty === 'DNF' ? 'none' : 'DNF')
+                            }
+                          >
+                            DNF
+                          </button>
+                          <button
+                            type="button"
+                            className="recent-mini-btn recent-mini-btn--ghost"
+                            onClick={() => setDeleteTarget(sv)}
+                            title="刪除此筆成績"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </aside>
+        )}
+
         <div
           ref={timerPadRef}
           id="timer-pad"
@@ -1364,6 +1755,13 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 )}
               </div>
             </div>
+
+            {ghostStatus && (
+              <div className={`ghost-status-bar ghost-status-bar--${ghostStatus.tone}`}>
+                <Swords size={14} />
+                <span>{ghostStatus.text}</span>
+              </div>
+            )}
 
             <div className="comp-modal-list">
               {compSolves.map((sv, idx) => {

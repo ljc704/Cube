@@ -51,6 +51,8 @@ export interface CompRound {
 
 export type ActiveTab = 'cfop' | 'timer' | 'stats';
 
+export type GhostMode = 'off' | 'pb' | 'custom';
+
 export interface AppSettings {
   inspectionEnabled: boolean;
   inspectionVoice: boolean;
@@ -58,4 +60,7 @@ export interface AppSettings {
   theme: 'light' | 'dark';
   showScramblePreview: boolean;
   activeEvent?: PuzzleEvent;
+  ghostMode?: GhostMode;
+  ghostTargetMs?: number;
+  ghostTargetMs2x2?: number;
 }
