@@ -56,6 +56,7 @@ const THEME_OPTIONS: Array<{
 const DEFAULT_SETTINGS: AppSettings = {
   inspectionEnabled: false,
   inspectionVoice: true,
+  judgeVoice: true,
   soundEffects: true,
   hideTimeWhileRunning: false,
   theme: 'light',

@@ -80,3 +80,8 @@ export function announceInspection(milestone: InspectionMilestone) {
     speak('D N F');
   }
 }
+
+export function announceJudgeReady() {
+  playBeep(740, 0.08, 0, 0.09);
+  speak('Ready?');
+}
