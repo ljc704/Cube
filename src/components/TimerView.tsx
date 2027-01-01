@@ -579,7 +579,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
         topPct,
         isTop5: true,
         tone: 'top5',
-        text: total >= 10 ? `歷史第 ${rank} 名（前 ${topPct}%）` : `歷史第 ${rank} 名！`,
+        text: `歷史第 ${rank}/${total} 名（前 ${topPct}%）`,
       };
     }
 
@@ -591,7 +591,7 @@ export const TimerView: React.FC<TimerViewProps> = ({
       topPct,
       isTop5: false,
       tone,
-      text: `歷史前 ${topPct}%`,
+      text: `歷史前 ${topPct}%（第 ${rank}/${total} 名）`,
     };
   }, [elapsedMs, latestSolve, modeSolves]);
 
