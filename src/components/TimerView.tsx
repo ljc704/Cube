@@ -1275,16 +1275,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
           <span className="comp-progress-tag">
             {compComplete ? '本輪已完成 (5/5)' : `第 ${compSolves.length + 1} / 5 轉 · 15s 觀察`}
           </span>
-          {compComplete && (
-            <button
-              type="button"
-              className="icon-chip icon-chip--active"
-              onClick={() => setShowCompResultModal(true)}
-            >
-              <Trophy size={13} />
-              <span>查看結算</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="icon-chip icon-chip--active"
+            style={compComplete ? undefined : { visibility: 'hidden' }}
+            disabled={!compComplete}
+            aria-hidden={!compComplete}
+            tabIndex={compComplete ? 0 : -1}
+            onClick={() => setShowCompResultModal(true)}
+          >
+            <Trophy size={13} />
+            <span>查看結算</span>
+          </button>
         </div>
       </div>
 
@@ -1417,14 +1419,18 @@ export const TimerView: React.FC<TimerViewProps> = ({
                 {compMetrics.sb !== null ? formatTime(compMetrics.sb) : '—'}
               </strong>
             </div>
-            {compSolves.length === 4 && (
-              <div className="comp-metric">
-                <span className="comp-metric__label">預估範圍 (BPA / WPA)</span>
-                <strong className="comp-metric__sub">
-                  {formatTime(compMetrics.bpa)} / {formatTime(compMetrics.wpa)}
-                </strong>
-              </div>
-            )}
+            <div
+              className="comp-metric"
+              style={compSolves.length === 4 ? undefined : { visibility: 'hidden' }}
+              aria-hidden={compSolves.length !== 4}
+            >
+              <span className="comp-metric__label">預估範圍 (BPA / WPA)</span>
+              <strong className="comp-metric__sub">
+                {compSolves.length === 4
+                  ? `${formatTime(compMetrics.bpa)} / ${formatTime(compMetrics.wpa)}`
+                  : '—'}
+              </strong>
+            </div>
             {compSolves.length === 4 && ao5PbTarget && (
               <div className="comp-metric comp-metric--pb-target">
                 <span className="comp-metric__label">

@@ -5540,3 +5540,28 @@ button.comp-history-row {
   text-align: center;
   color: var(--accent);
 }
+
+/* Stable layout: avoid vertical jumps between rounds */
+.comp-summary {
+  flex-wrap: nowrap;
+  min-height: 64px;
+}
+.comp-summary .comp-metric {
+  min-width: 0;
+}
+.comp-summary #btn-new-comp-round {
+  margin-left: auto;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.comp-bar-right {
+  flex-wrap: nowrap;
+  min-height: 32px;
+}
+.comp-progress-tag {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .comp-summary { flex-wrap: wrap; min-height: 0; }
+}
